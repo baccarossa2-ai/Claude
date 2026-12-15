@@ -36,7 +36,7 @@ jobs:
         run: npm test
 
       - name: Crea installer e versione portatile
-        run: npx electron-builder --win nsis portable --x64 --publish never
+        run: npx electron-builder --win nsis portable zip --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
@@ -44,28 +44,33 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Athlos-Suite-Windows
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/*.zip
           retention-days: 30
+
+      - name: Controllo antivirus con Microsoft Defender
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate | Out-Null
+          $ver = (Get-MpComputerStatus).AntivirusSignatureVersion
+          $files = @(Get-ChildItem dist\*.exe, dist\*.zip) + @(Get-Item 'dist\win-unpacked\Athlos Suite.exe')
+          foreach ($f in $files) {
+            $out = & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+            $res = if ($LASTEXITCODE -eq 0) { 'pulito' } elseif ($LASTEXITCODE -eq 2) { 'MINACCIA: ' + (($out | Select-String 'Threat') -join ' ') } else { "codice $LASTEXITCODE" }
+            Write-Output "::notice title=Defender $($f.Name)::$res (firme $ver)"
+          }
 
       - name: Carica su GoFile (avvio manuale con "gofile" o commit con [gofile])
         if: inputs.gofile || contains(github.event.head_commit.message, '[gofile]')
         shell: bash
         run: |
-          token=""; folder=""
-          jq_() { node -p "const r=JSON.parse(require('fs').readFileSync(0,'utf8')); r.status==='ok' ? (r.data.$1 || '') : ''"; }
-          for f in dist/*.exe; do
-            res=""
-            if [ -n "$folder" ]; then
-              res=$(curl -sS --retry 3 -H "Authorization: Bearer $token" -F "folderId=$folder" -F "file=@$f" https://upload.gofile.io/uploadfile || true)
-            fi
-            page=$(echo "${res:-{}}" | jq_ downloadPage 2>/dev/null || true)
-            if [ -z "$page" ] || [ "$page" = "undefined" ]; then
-              res=$(curl -sS --retry 3 -F "file=@$f" https://upload.gofile.io/uploadfile)
-              page=$(echo "$res" | jq_ downloadPage)
-              [ -n "$page" ] || { echo "$res"; exit 1; }
-              folder=$(echo "$res" | jq_ parentFolder); token=$(echo "$res" | jq_ guestToken)
-              echo "::add-mask::$token"
-            fi
+          for f in dist/*.exe dist/*.zip; do
+            res=$(curl -sS --retry 3 -F "file=@$f" https://upload.gofile.io/uploadfile)
+            page=$(echo "$res" | node -p "const r=JSON.parse(require('fs').readFileSync(0,'utf8')); r.status==='ok' ? r.data.downloadPage : ''")
+            [ -n "$page" ] || { echo "$res"; exit 1; }
             echo "::notice title=GoFile $(basename "$f")::$page"
           done
 

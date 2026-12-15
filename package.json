@@ -53,10 +53,16 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "Athlos-Suite-${version}-${arch}-${target}.${ext}",
+      "artifactName": "Athlos-Suite-${version}-Windows.${ext}",
       "legalTrademarks": "Athlos Suite"
     },
     "nsis": {

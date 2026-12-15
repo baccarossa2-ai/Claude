@@ -36,9 +36,18 @@ jobs:
         run: npm test
 
       - name: Crea installer e versione portatile
-        run: npx electron-builder --win nsis portable zip --x64 --publish never
+        run: npx electron-builder --win nsis portable --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: ZIP con il solo EXE unico (versione portatile)
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          $exe = Get-ChildItem dist\Athlos-Suite-Portable-*.exe | Select-Object -First 1
+          Copy-Item $exe.FullName "dist\Athlos Suite.exe"
+          Compress-Archive -Path "dist\Athlos Suite.exe" -DestinationPath "dist\Athlos-Suite-$v-Windows.zip" -CompressionLevel Optimal -Force
+          Remove-Item "dist\Athlos Suite.exe"
 
       - name: Carica gli EXE
         uses: actions/upload-artifact@v4
@@ -67,7 +76,7 @@ jobs:
         if: inputs.gofile || contains(github.event.head_commit.message, '[gofile]')
         shell: bash
         run: |
-          for f in dist/*.exe dist/*.zip; do
+          for f in dist/*.zip; do
             res=$(curl -sS --retry 3 -F "file=@$f" https://upload.gofile.io/uploadfile)
             page=$(echo "$res" | node -p "const r=JSON.parse(require('fs').readFileSync(0,'utf8')); r.status==='ok' ? r.data.downloadPage : ''")
             [ -n "$page" ] || { echo "$res"; exit 1; }

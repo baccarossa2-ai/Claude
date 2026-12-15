@@ -13,7 +13,7 @@ Athlos è un **programma Windows vero e proprio** (installer `.exe` e versione p
 - **Più computer e telefoni sullo stesso account**: segreteria, collaboratori e titolare vedono gli stessi dati. Ogni modifica arriva sugli altri dispositivi in pochi secondi; senza internet si lavora lo stesso e le modifiche partono quando torna la rete. I numeri di ricevuta e di tessera sono assegnati dal server, così due sedi non creano mai lo stesso numero.
 - **Sedi**: dopo l'accesso si sceglie la sede (es. Giarre, Fiumefreddo) o se ne aggiunge una; la sede attiva resta visibile in alto e si cambia con un clic. Tutte le sedi condividono atleti, corsi e pagamenti.
 - **Discipline con corsi e prezzi** (es. Agonistica 70 €/mese + 40 € di iscrizione).
-- **Modulo di iscrizione** con **lettore di codici a barre** (tessera sanitaria, carta d'identità, passaporto, anche con la fotocamera): codice fiscale, data e luogo di nascita (e nome dalla banda MRZ) si compilano da soli. Corso dal menu a tendina con quota mensile e quota di iscrizione, scadenza del certificato, stato dei pagamenti, **Stampa**, **WhatsApp** ed **email** già indirizzati al numero e all'indirizzo inseriti.
+- **Modulo di iscrizione** con **lettura della carta d'identità elettronica** (1.2.1): si inquadra il retro con la fotocamera del PC o del telefono e Athlos legge il codice a barre (o il codice fiscale stampato), le 3 righe MRZ e l'indirizzo di residenza. Nome, cognome, sesso, data e luogo di nascita, codice fiscale, numero e scadenza del documento e residenza si compilano da soli; nome e cognome vengono accettati solo se tornano con il codice fiscale. La lettura ottica (Tesseract.js, licenza Apache 2.0) gira tutta sul dispositivo. Con un lettore USB si legge il codice fiscale anche senza aprire la finestra. Corso dal menu a tendina con quota mensile e quota di iscrizione, scadenza del certificato, stato dei pagamenti, **Stampa**, **WhatsApp** ed **email** già indirizzati al numero e all'indirizzo inseriti.
 - **Scheda atleta → Pagamenti**: mesi pagati e da pagare, quota di iscrizione, tutte le ricevute, incasso con un clic.
 
 Il servizio cloud usa un progetto Supabase dedicato (tabelle `athlos_*` accessibili solo tramite funzioni con token di sessione; password cifrate con bcrypt).
@@ -32,8 +32,8 @@ I testi sono scritti in italiano nel codice e tradotti al volo dai dizionari `sr
 
 1. Apri la scheda **Actions** del repository, scegli l'ultima esecuzione di **“Crea EXE Windows”** e scarica l'artefatto **Athlos-Suite-Windows**.
 2. Dentro trovi:
-   - `Athlos-Suite-Setup-1.2.0.exe`: installer con collegamento sul desktop e nel menu Start;
-   - `Athlos-Suite-Portable-1.2.0.exe`: si avvia senza installazione, anche da chiavetta USB.
+   - `Athlos-Suite-Setup-1.2.1.exe`: installer con collegamento sul desktop e nel menu Start;
+   - `Athlos-Suite-Portable-1.2.1.exe`: si avvia senza installazione, anche da chiavetta USB.
 3. Quando pubblichi un tag `v1.0.0`, gli stessi file vengono allegati automaticamente a una **Release**.
 
 > L'EXE non è firmato digitalmente: al primo avvio Windows SmartScreen può mostrare “PC protetto”. Scegli **Ulteriori informazioni → Esegui comunque**. Per eliminare l'avviso serve un certificato di firma del codice.

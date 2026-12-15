@@ -1,7 +1,7 @@
 {
   "name": "athlos-suite",
   "productName": "Athlos Suite",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Athlos Suite: desktop management software for sports clubs (members, receipts, cash reports, medical certificates, printing, Salto Studio video editor, team chat and social messages).",
   "main": "src/main/main.js",
   "author": "Athlos",
@@ -50,12 +50,6 @@
         },
         {
           "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
           "arch": [
             "x64"
           ]

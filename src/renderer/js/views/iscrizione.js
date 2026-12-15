@@ -9,7 +9,7 @@ import { esc, age, todayISO, euro, date, titleCase, address, phoneIntl, fullName
 import { computeCF, validateCF, decodeCF } from '../lib/cf.js';
 import { placeAutocomplete } from '../lib/places.js';
 import { isIT } from '../lib/region.js';
-import { parseScan, startCamera } from '../lib/scanner.js';
+import { parseScan, startDocScan, scanToFields, preloadScanner } from '../lib/scanner.js';
 import { courseOptions, courseLabel, paymentStatus } from '../lib/payments.js';
 import { printDocument, docShell } from '../print/documents.js';
 import { companyName, monthLabel } from '../print/receipt.js';
@@ -109,57 +109,93 @@ export async function shareEnrollment(c, how) {
   }
 }
 
-// finestra "Leggi documento": lettore a barre (tastiera) + fotocamera
+// finestra "Leggi la carta d'identità": fotocamera sul retro della carta (codice a barre + righe MRZ + residenza)
+// e, in alternativa, lettore di codici a barre USB (solo codice fiscale)
 export function scanDialog() {
   return new Promise(resolve => {
     let stopCam = null;
     let done = false;
+    let last = { cf: null, mrz: null, residenza: null };
+    let finishing = false;
+    const chip = (id, label) => `<span class="scan-chip" id="${id}">${icon('check', 14)}${label}</span>`;
     const m = modal({
-      title: 'Leggi il documento', icon: 'scan-barcode', size: 'md',
-      subtitle: 'Tessera sanitaria, carta d\'identità o passaporto',
+      title: 'Leggi la carta d\'identità', icon: 'scan-barcode', size: 'md',
+      subtitle: 'Inquadra il retro della carta d\'identità elettronica',
       body: `<div class="scan">
-        <div class="scan-gun"><span class="scan-ico">${icon('scan-barcode', 30)}</span>
-          <div><b>Lettore di codici a barre</b><small>Passa il codice a barre del documento sul lettore: i dati si compilano da soli.</small></div></div>
-        <textarea id="scanIn" class="scan-in" rows="2" placeholder="In attesa del lettore… (puoi anche incollare qui il codice fiscale o le righe MRZ)" spellcheck="false" autocomplete="off"></textarea>
-        <div class="scan-or"><span>oppure</span></div>
-        <div class="scan-cam" id="cam"><video id="vid" muted playsinline></video><div class="scan-frame"></div>
-          <button class="btn primary" id="camBtn" type="button">${icon('camera', 17)}Usa la fotocamera</button></div>
-        <p class="scan-msg" id="msg"></p>
+        <div class="scan-cam on" id="cam"><video id="vid" muted playsinline></video>
+          <div class="scan-frame"><span class="scan-mrz"></span></div>
+          <div class="scan-wait" id="camWait">${icon('camera', 26)}<span>Avvio della fotocamera…</span></div></div>
+        <div class="scan-chips">${chip('chCF', 'Codice fiscale')}${chip('chNome', 'Nome e cognome')}${chip('chDoc', 'Documento')}${chip('chRes', 'Residenza')}</div>
+        <p class="scan-msg" id="msg">Metti la carta dentro il riquadro, con le 3 righe di codici in basso. Tienila ferma e ben illuminata, senza riflessi.</p>
+        <details class="scan-usb"><summary>${icon('scan-barcode', 16)}Hai un lettore di codici a barre USB?</summary>
+          <p>Passa il codice a barre sul retro della carta: si compila il codice fiscale (con data, luogo di nascita e sesso). Nome e cognome si leggono con la fotocamera.</p>
+          <textarea id="scanIn" class="scan-in" rows="2" placeholder="In attesa del lettore… (puoi anche incollare qui il codice fiscale)" spellcheck="false" autocomplete="off"></textarea></details>
       </div>`,
-      actions: [{ label: 'Chiudi', kind: 'ghost' }],
+      actions: [{ label: 'Chiudi', kind: 'ghost' }, { label: 'Usa i dati letti', kind: 'primary', fn: () => { if (finish()) return true; msg.textContent = 'Non ho ancora letto nessun dato.'; msg.className = 'scan-msg warn'; return false; } }],
       onClose: () => { if (stopCam) stopCam(); if (!done) resolve(null); },
     });
-    const input = $('#scanIn', m.body);
     const msg = $('#msg', m.body);
-    const accept = text => {
-      const res = parseScan(text);
-      if (!res) { msg.textContent = 'Codice letto, ma non contiene dati anagrafici riconoscibili. Riprova o inserisci i dati a mano.'; msg.className = 'scan-msg warn'; return false; }
+    const useBtn = m.el.querySelector('.modal-foot .btn.primary');
+    const finish = () => {
+      const res = scanToFields(last);
+      if (!res) return false;
       done = true;
       if (stopCam) { stopCam(); stopCam = null; }
       resolve(res);
       m.close(true);
       return true;
     };
-    // i lettori USB "scrivono" velocemente e chiudono con Invio
-    let timer = null;
-    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (input.value.trim()) accept(input.value); } });
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { if (input.value.trim().length >= 16 && !input.value.includes('<')) accept(input.value); }, 450); });
-    setTimeout(() => input.focus(), 80);
-    $('#camBtn', m.body).onclick = async () => {
-      const box = $('#cam', m.body);
-      box.classList.add('on');
-      $('#camBtn', m.body).remove();
-      msg.textContent = 'Inquadra il codice a barre del documento, ben illuminato e dritto.';
-      msg.className = 'scan-msg';
-      try {
-        let last = '';
-        stopCam = await startCamera($('#vid', m.body), code => { if (code !== last) { last = code; accept(code); } });
-      } catch (err) {
-        box.classList.remove('on');
-        msg.textContent = 'Fotocamera non disponibile: ' + (err && err.message ? err.message : err);
-        msg.className = 'scan-msg warn';
-      }
+    const refresh = () => {
+      const has = { chCF: !!last.cf, chNome: !!(last.mrz && last.mrz.cognome && last.namesOk), chDoc: !!(last.mrz && last.mrz.documento && last.mrz.documento.numero), chRes: !!last.residenza };
+      for (const [id, ok] of Object.entries(has)) { const el = $('#' + id, m.body); if (el) el.classList.toggle('ok', ok); }
+      const any = last.cf || last.mrz;
+      if (useBtn) useBtn.classList.toggle('dim', !any);
+      if (last.mrz && last.mrz.cognome && !last.namesOk && last.cf) msg.textContent = 'Quasi fatto: tieni ferma la carta ancora un attimo per confermare nome e cognome.';
+      else if (last.cf && !last.mrz) msg.textContent = 'Codice fiscale letto. Ora tieni nel riquadro anche le righe <<< in basso.';
+      else if (last.mrz && !last.cf) msg.textContent = 'Righe <<< lette. Tieni nel riquadro anche il codice fiscale in alto.';
     };
+    if (useBtn) useBtn.classList.add('dim');
+    // lettore USB: scrive velocemente e chiude con Invio
+    const input = $('#scanIn', m.body);
+    const fromUsb = text => {
+      const r = parseScan(text);
+      if (!r || !r.codiceFiscale) { msg.textContent = 'Codice letto, ma non è un codice fiscale valido. Riprova.'; msg.className = 'scan-msg warn'; return; }
+      last = { ...last, cf: r.codiceFiscale };
+      if (stopCam && stopCam.setCF) stopCam.setCF(r.codiceFiscale);
+      input.value = '';
+      refresh();
+      if (!stopCam) finish();
+    };
+    let timer = null;
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (input.value.trim()) fromUsb(input.value); } });
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { if (input.value.trim().length >= 16) fromUsb(input.value); }, 450); });
+    $('details', m.body).addEventListener('toggle', e => { if (e.target.open) setTimeout(() => input.focus(), 50); });
+    (async () => {
+      try {
+        stopCam = await startDocScan($('#vid', m.body), st => {
+          last = { ...st, cf: st.cf || last.cf };
+          refresh();
+          if (st.done && !done && !finishing) {
+            finishing = true;
+            (async () => {
+              if (!st.residenza && stopCam && stopCam.residenza) {
+                msg.textContent = 'Dati letti. Leggo anche l\'indirizzo di residenza…'; msg.className = 'scan-msg';
+                const r = await stopCam.residenza();
+                if (r) { last = { ...last, residenza: r }; refresh(); }
+              }
+              setTimeout(finish, 300);
+            })();
+          }
+        });
+        $('#camWait', m.body).remove();
+      } catch (err) {
+        $('#cam', m.body).classList.remove('on');
+        const w = $('#camWait', m.body); if (w) w.remove();
+        msg.textContent = 'Fotocamera non disponibile: ' + (err && err.message ? err.message : err) + ' Puoi usare il lettore USB qui sotto.';
+        msg.className = 'scan-msg warn';
+        $('details', m.body).open = true;
+      }
+    })();
   });
 }
 
@@ -194,11 +230,11 @@ export default {
 
     root.innerHTML = `
       <div class="crumbs"><a data-go="/iscrizioni">Iscrizioni</a>${icon('chevron-right', 14)}<span>${editing ? esc(fullNameNC(c)) : 'Nuova iscrizione'}</span></div>
-      <div class="page-head"><div><h1>${editing ? 'Modifica iscrizione' : 'Nuova iscrizione'}</h1><p>Leggi il documento con il lettore: nome, codice fiscale, data e luogo di nascita si compilano da soli.</p></div>
+      <div class="page-head"><div><h1>${editing ? 'Modifica iscrizione' : 'Nuova iscrizione'}</h1><p>Leggi la carta d'identità: i dati si compilano da soli, scegli il corso e salva.</p></div>
         <div class="actions"><button class="btn ghost" data-cancel>Annulla</button><button class="btn primary" data-save>${icon('save', 16)}Salva iscrizione</button></div></div>
 
       <button class="scan-hero" id="scanBtn" type="button"><span class="scan-hero-ico">${icon('scan-barcode', 30)}</span>
-        <span><b>Leggi documento con il lettore di codici a barre</b><small>Tessera sanitaria, carta d'identità o passaporto · anche con la fotocamera</small></span>${icon('arrow-right', 20)}</button>
+        <span><b>Leggi la carta d'identità</b><small>Inquadra il retro con la fotocamera: nome, cognome, nascita, codice fiscale, documento e residenza si compilano da soli</small></span>${icon('arrow-right', 20)}</button>
 
       <div class="isc-grid">
         <div class="col" style="gap:18px;min-width:0">
@@ -366,13 +402,41 @@ export default {
       set('luogoNascita', res.luogoNascita); set('provinciaNascita', res.provinciaNascita); set('codiceFiscale', res.codiceFiscale);
       if (res.sesso) { c.sesso = res.sesso; $$('#sesso button', root).forEach(b => b.classList.toggle('active', b.dataset.v === res.sesso)); }
       if (res.documento) { set('doc.tipo', res.documento.tipo); set('doc.numero', res.documento.numero); set('doc.scadenza', res.documento.scadenza); }
+      if (res.residenza) {
+        const r = res.residenza;
+        set('res.indirizzo', r.indirizzo); set('res.civico', r.civico); set('res.comune', r.comune); set('res.provincia', r.provincia); set('res.cap', r.cap);
+      }
       dirty = true;
       drawParent(); cfHint();
-      const got = [res.cognome && 'nome', res.codiceFiscale && 'codice fiscale', res.dataNascita && 'data di nascita', res.luogoNascita && 'luogo di nascita'].filter(Boolean);
-      toast(`Documento letto: ${got.join(', ') || 'dati'} compilati`);
-      if (!res.nome) setTimeout(() => $('[name="nome"]', root).focus(), 50);
-      else setTimeout(() => $('[name="telefono"]', root).focus(), 50);
+      const got = [res.cognome && 'nome e cognome', res.codiceFiscale && 'codice fiscale', res.dataNascita && 'nascita', res.documento && res.documento.numero && 'documento', res.residenza && 'residenza'].filter(Boolean);
+      toast(`Carta d'identità letta: ${got.join(', ') || 'dati'}. Controlla, scegli il corso e salva.`);
+      const next = ['nome', 'cognome', 'luogoNascita', 'res.indirizzo', 'telefono'].find(k => !val(k)) || 'telefono';
+      setTimeout(() => { const f = $(`[name="${next}"]`, root); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 60);
     };
+
+    // lettore USB usato direttamente sul modulo, senza aprire la finestra di lettura:
+    // i caratteri arrivano molto più veloci di chi scrive a mano e finiscono con Invio
+    let burst = '', burstT = 0, burstStart = null, burstEl = null;
+    const wedge = e => {
+      if (document.querySelector('.modal-back')) return;
+      const now = performance.now();
+      if (e.key === 'Enter') {
+        if (burst.length >= 16 && now - burstT < 80) {
+          const r = parseScan(burst);
+          if (r && r.codiceFiscale) {
+            e.preventDefault(); e.stopPropagation();
+            if (burstEl && burstStart != null && 'value' in burstEl) burstEl.value = burstStart;
+            applyScan(r);
+          }
+        }
+        burst = ''; burstStart = null;
+        return;
+      }
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (now - burstT > 60) { burst = ''; burstEl = e.target; burstStart = 'value' in e.target ? e.target.value : null; }
+      burst += e.key; burstT = now;
+    };
+    document.addEventListener('keydown', wedge, true);
 
     const save = async (leave = true) => {
       collect();
@@ -447,6 +511,10 @@ export default {
     const key = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(true); } };
     document.addEventListener('keydown', key);
     if (!editing) setTimeout(() => $('#scanBtn', root).focus(), 100);
-    return () => document.removeEventListener('keydown', key);
+    if (!editing) setTimeout(preloadScanner, 1500);
+    return () => {
+      document.removeEventListener('keydown', key);
+      document.removeEventListener('keydown', wedge, true);
+    };
   },
 };

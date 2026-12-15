@@ -238,7 +238,7 @@ function loadOCR(lang = 'mrz') {
       const base = new URL('../vendor/tesseract/', import.meta.url).href;
       return T.createWorker(lang, 1, {
         workerPath: base + 'worker.min.js', corePath: base + 'tesseract-core-simd-lstm.wasm.js', langPath: base.replace(/\/$/, ''),
-        gzip: true, workerBlobURL: false, cacheMethod: 'none', logger: () => {}, errorHandler: e => console.warn(e),
+        gzip: false, workerBlobURL: false, cacheMethod: 'none', logger: () => {}, errorHandler: e => console.warn(e),
       });
     })().catch(e => { delete ocrWorkers[lang]; throw e; });
   }

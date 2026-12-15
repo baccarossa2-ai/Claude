@@ -19,7 +19,7 @@ export default {
       payerMode: 'auto',
       altro: { nome: '', cognome: '', codiceFiscale: '' },
       metodo: PAYMENT_METHODS[0],
-      sedeId: (db.mainSede() || {}).id || '',
+      sedeId: (db.currentSede() || db.mainSede() || {}).id || '',
       disciplinaId: '',
       mesi: [],
       righe: [],
@@ -52,7 +52,7 @@ export default {
             <div class="form-section"><h3><span class="ico-box">${icon('calendar-days', 17)}</span>Data, pagamento e periodo</h3>
               <div class="grid g2">
                 <label class="field"><span>Data ricevuta</span><input type="date" id="data" value="${r.data}"></label>
-                <label class="field"><span>Sede</span><select id="sede">${db.sedi().map(x => `<option value="${x.id}">${esc(x.nome || x.comune)}</option>`).join('') || '<option value="">Sede principale</option>'}</select></label>
+                <label class="field"><span>Sede</span><select id="sede">${db.sedi().map(x => `<option value="${x.id}" ${x.id === r.sedeId ? 'selected' : ''}>${esc(x.nome || x.comune)}</option>`).join('') || '<option value="">Sede principale</option>'}</select></label>
                 <div class="field span-all"><span>Metodo di pagamento</span><div class="pay-pick" id="metodo">${PAYMENT_METHODS.map(m => `<button type="button" data-pay="${m}">${icon({ Contanti: 'banknote', POS: 'credit-card', Bonifico: 'landmark' }[m] || 'wallet', 20)}<b>${m}</b></button>`).join('')}</div></div>
                 <label class="field span-all"><span>Disciplina</span><select id="disc"></select></label>
               </div>
@@ -206,7 +206,7 @@ export default {
       r.clientId = id;
       r.payerMode = 'auto';
       const c = client();
-      r.disciplinaId = (c.discipline || [])[0] || '';
+      r.disciplinaId = (c.iscrizione && c.iscrizione.disciplinaId) || (c.discipline || [])[0] || '';
       if (c.sedeId && db.sedi().some(x => x.id === c.sedeId)) { r.sedeId = c.sedeId; $('#sede', root).value = c.sedeId; }
       renderWho();
       renderDisc();
@@ -215,10 +215,18 @@ export default {
       updatePreview();
     };
 
+    // quota mensile: quella del corso scelto nel modulo di iscrizione, altrimenti quella della disciplina
+    const quotaFor = disc => {
+      const c = client();
+      const isc = c && c.iscrizione;
+      if (isc && isc.disciplinaId === disc.id && Number(isc.quotaMensile) > 0) return Number(isc.quotaMensile);
+      return Number(disc.quotaMensile || 0);
+    };
+
     const renderDisc = () => {
       const c = client();
       const ids = c && (c.discipline || []).length ? c.discipline : db.disciplines.map(d => d.id);
-      $('#disc', root).innerHTML = `<option value="">— Nessuna —</option>` + ids.map(id => db.discipline(id)).filter(Boolean).map(d => `<option value="${d.id}" ${d.id === r.disciplinaId ? 'selected' : ''}>${esc(d.nome)} · quota ${euro(d.quotaMensile)}</option>`).join('');
+      $('#disc', root).innerHTML = `<option value="">— Nessuna —</option>` + ids.map(id => db.discipline(id)).filter(Boolean).map(d => `<option value="${d.id}" ${d.id === r.disciplinaId ? 'selected' : ''}>${esc(d.nome)} · quota ${euro(quotaFor(d))}</option>`).join('');
     };
 
     const renderMonths = () => {
@@ -257,7 +265,7 @@ export default {
       let importo = Number(p.importo) || 0;
       let desc = p.descrizione;
       if (p.usaQuotaDisciplina && disc) {
-        importo = Number(disc.quotaMensile || 0) * Math.max(1, r.mesi.length);
+        importo = quotaFor(disc) * Math.max(1, r.mesi.length);
         desc = presetText(p, disc, r.mesi);
       }
       const empty = r.righe.findIndex(l => !l.descrizione && !Number(l.importo));
@@ -300,7 +308,7 @@ export default {
         if (p && p.usaQuotaDisciplina) {
           const disc = db.discipline(r.disciplinaId);
           if (disc) {
-            r.righe[i].importo = (Number(disc.quotaMensile || 0) * Math.max(1, r.mesi.length)).toFixed(2);
+            r.righe[i].importo = (quotaFor(disc) * Math.max(1, r.mesi.length)).toFixed(2);
             r.righe[i].descrizione = presetText(p, disc, r.mesi);
           }
         }
@@ -346,7 +354,17 @@ export default {
     renderPresets();
     renderLines();
     drawPay();
-    if (r.clientId && client()) choose(r.clientId);
+    if (r.clientId && client()) {
+      choose(r.clientId);
+      // dal modulo di iscrizione: "Incassa iscrizione"
+      const c = client();
+      if (query.iscrizione && c.iscrizione) {
+        const p = db.settings.receipts.causali.find(x => x.categoria === 'iscrizione' && x.tipo === 'generale');
+        r.righe = [{ descrizione: p ? p.descrizione : 'Quota di iscrizione', importo: Number(c.iscrizione.quotaIscrizione || 0).toFixed(2), preset: p ? p.id : undefined, categoria: 'iscrizione' }];
+        r.mesi = [];
+        renderMonths(); renderLines(); updatePreview();
+      }
+    }
     else { autoFlags(); updatePreview(); }
   },
 };

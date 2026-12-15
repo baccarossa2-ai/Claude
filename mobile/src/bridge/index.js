@@ -20,7 +20,7 @@ import * as bundle from './bundle.js';
 const tr = s => (typeof window !== 'undefined' && window.__athlosT ? window.__athlosT(s) : s);
 
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const STUDIO = 'athlos/studio';
 const FILES = 'athlos/files';
 const MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', 'mp3', 'wav', 'ogg', 'opus', 'm4a', 'aac', 'flac', 'salto']);
@@ -318,6 +318,8 @@ window.athlos = {
   },
   media: {
     save: (bytes, ext) => store.saveMedia(bytes, ext),
+    saveAs: (name, bytes) => store.saveMediaAs(name, bytes),
+    exists: name => store.mediaExists(name),
     remove: name => store.deleteMedia(name),
     url: name => store.mediaUrl(name),
   },

@@ -1,5 +1,6 @@
 // Stato dell'applicazione in memoria, sincronizzato con l'archivio locale del processo principale.
 import { uid, todayISO, normalize, fullName } from './format.js';
+import * as cloud from './cloud.js';
 
 export const DEFAULT_DISCIPLINES = [
   { id: 'd-artistica', nome: 'Ginnastica artistica', colore: '#6366F1', icona: 'medal', immagine: 'artistica', federazione: 'FGI', quotaMensile: 50, quotaIscrizione: 30, descrizione: 'Corpo libero, trave, parallele, volteggio e anelli.' },
@@ -107,6 +108,9 @@ export function defaultSettings() {
     chat: { profile: null, networkKey: '' },
     pin: '',
     lockOnStart: false,
+    cloud: null,          // account della palestra su questo dispositivo { token, gymId, name, email }
+    currentSede: '',      // sede su cui lavora questo dispositivo
+    pauseMonths: [7, 8],  // mesi senza quota mensile (condiviso)
   };
 }
 
@@ -165,6 +169,20 @@ export const db = {
     if (value !== undefined) data[col] = value;
     await window.athlos.db.put(col, data[col]);
     emit(col);
+    cloud.schedulePush();
+  },
+
+  // salva solo su questo dispositivo (senza inviare al cloud)
+  async saveLocal(col) {
+    await window.athlos.db.put(col, data[col]);
+    emit(col);
+  },
+
+  // elementi arrivati da un altro dispositivo
+  async applyRemote(cols) {
+    for (const col of cols) await window.athlos.db.put(col, data[col]);
+    for (const col of cols) emit(col);
+    for (const cb of listeners.get('remote') || []) cb(cols);
   },
 
   on(col, cb) {
@@ -194,8 +212,9 @@ export const db = {
       data.clients[i] = { ...data.clients[i], ...c, updatedAt: now };
     } else {
       const max = data.clients.reduce((m, x) => Math.max(m, Number(x.tessera) || 0), 0);
+      const num = await cloud.nextNumber('tessera', max + 1);
       const { id, ...rest } = c;
-      c = { id: id || uid('c-'), tessera: String(max + 1).padStart(4, '0'), stato: 'attivo', dataIscrizione: todayISO(), createdAt: now, ...rest, updatedAt: now };
+      c = { id: id || uid('c-'), tessera: String(num).padStart(4, '0'), stato: 'attivo', dataIscrizione: todayISO(), createdAt: now, ...rest, updatedAt: now };
       data.clients.push(c);
     }
     await this.save('clients');
@@ -231,13 +250,14 @@ export const db = {
 
   async addReceipt(r) {
     const anno = Number(r.data.slice(0, 4));
+    const numero = await cloud.nextNumber(`ricevuta-${r.tipo}-${anno}`, this.nextReceiptNumber(r.tipo, anno));
     const rec = {
       id: uid('r-'),
       createdAt: new Date().toISOString(),
       annullata: false,
       ...r,
       anno,
-      numero: this.nextReceiptNumber(r.tipo, anno),
+      numero,
     };
     data.receipts.push(rec);
     await this.save('receipts');
@@ -257,6 +277,8 @@ export const db = {
   },
 
   async removeReceipt(id) {
+    const r = data.receipts.find(x => x.id === id);
+    if (r && this.isLastOfSeries(r)) await cloud.releaseNumber(`ricevuta-${r.tipo}-${r.anno}`, Number(r.numero));
     data.receipts = data.receipts.filter(x => x.id !== id);
     await this.save('receipts');
   },
@@ -274,9 +296,12 @@ export const db = {
   },
 
   sedi() { return (data.company.sedi || []).filter(s => s.nome || s.comune); },
+  currentSede() { const l = this.sedi(); return l.find(s => s.id === data.settings.currentSede) || null; },
   mainSede() { const l = this.sedi(); return l.find(s => s.principale) || l[0] || null; },
 
   receiptsOf(clientId) {
     return data.receipts.filter(r => r.clientId === clientId).sort((a, b) => b.data.localeCompare(a.data) || b.numero - a.numero);
   },
 };
+
+cloud.attach(db);

@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('athlos', {
   },
   media: {
     save: (bytes, ext) => invoke('media:save', bytes, ext),
+    saveAs: (name, bytes) => invoke('media:saveAs', name, bytes),
+    exists: name => invoke('media:exists', name),
     remove: name => invoke('media:delete', name),
     url: name => (name ? `athlos://media/${encodeURIComponent(name)}` : ''),
   },

@@ -3,6 +3,7 @@ import { db } from '../lib/db.js';
 import { icon, on } from '../lib/ui.js';
 import { go } from '../lib/router.js';
 import { esc } from '../lib/format.js';
+import { playTutorial } from './tutorial.js';
 
 const MODULES = [
   { img: 'artistica', chip: 'Anagrafiche', icon: 'users', title: 'Atleti e clienti', path: '/atleti', text: 'Schede complete con genitore, residenza, discipline e certificato.', points: ['Codice fiscale calcolato e verificato', 'Ricerca per nome, cognome, disciplina', 'Import/export Excel e stampa elenco', 'Tessera atleta con QR'] },
@@ -39,7 +40,7 @@ export default {
         <div class="hero-bg" style="background-image:url('assets/images/palestra.webp')"></div>
         <div><div class="hero-date">Guida e anteprima</div><h1>Benvenuto in Athlos</h1>
           <p>Tutto quello che serve per gestire ${esc(db.company.denominazione || 'la tua società')}: in pochi minuti sei operativo.</p>
-          <div class="actions"><button class="btn primary" id="tour">${icon('presentation', 16)}Rivedi l'anteprima animata</button><button class="btn" data-go="/societa">${icon('rocket', 16)}Inizia dai dati società</button></div></div>
+          <div class="actions"><button class="btn primary" id="video">${icon('play', 16)}Guarda il video tutorial</button><button class="btn" id="tour">${icon('presentation', 16)}Rivedi l'anteprima animata</button><button class="btn" data-go="/societa">${icon('rocket', 16)}Inizia dai dati società</button></div></div>
       </section>
       <h2 class="section-title mt-lg">${icon('sparkles', 20)}I moduli di Athlos</h2>
       <div class="grid g3">${MODULES.map(m => `<div class="card module-tile hoverable" data-go="${m.path}">
@@ -52,6 +53,7 @@ export default {
     on(root, 'click', '[data-go]', (e, t) => {
       if (t.dataset.go === '/studio') window.athlos.system.openStudio(); else go(t.dataset.go);
     });
+    root.querySelector('#video').onclick = () => playTutorial();
     root.querySelector('#tour').onclick = async () => {
       const { runOnboarding } = await import('./onboarding.js');
       await runOnboarding();

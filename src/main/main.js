@@ -263,6 +263,8 @@ function registerIpc() {
 
   // --- media (foto atleti, logo)
   ipcMain.handle('media:save', (_e, bytes, ext) => store.saveMedia(Buffer.from(bytes), ext));
+  ipcMain.handle('media:saveAs', (_e, name, bytes) => store.saveMediaAs(name, Buffer.from(bytes)));
+  ipcMain.handle('media:exists', (_e, name) => store.mediaExists(name));
   ipcMain.handle('media:delete', (_e, name) => { store.deleteMedia(name); return true; });
 
   // --- backup

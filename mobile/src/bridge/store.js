@@ -77,6 +77,21 @@ export async function saveMedia(bytes, ext) {
   return name;
 }
 
+const safeMediaName = name => String(name || '').split('/').pop().replace(/[^\w.-]/g, '');
+
+export async function mediaExists(name) {
+  const n = safeMediaName(name);
+  return !!(n && (await fsx.stat(`${MEDIA}/${n}`)));
+}
+
+export async function saveMediaAs(name, bytes) {
+  const n = safeMediaName(name);
+  if (!n) throw new Error('Nome non valido');
+  await fsx.writeBytes(`${MEDIA}/${n}`, bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+  await fsx.primeWebUrl(`${MEDIA}/${n}`);
+  return n;
+}
+
 export async function deleteMedia(name) {
   await fsx.remove(`${MEDIA}/${String(name).split('/').pop()}`);
   return true;

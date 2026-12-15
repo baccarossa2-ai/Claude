@@ -10,6 +10,10 @@ on:
         description: 'Pubblica una release con gli EXE (tag v + versione di package.json)'
         type: boolean
         default: false
+      gofile:
+        description: 'Carica anche gli EXE su GoFile (i link compaiono come avvisi della build)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,12 +40,48 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
+      - name: ZIP con il solo EXE unico (versione portatile)
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          $exe = Get-ChildItem dist\Athlos-Suite-Portable-*.exe | Select-Object -First 1
+          Copy-Item $exe.FullName "dist\Athlos Suite.exe"
+          Compress-Archive -Path "dist\Athlos Suite.exe" -DestinationPath "dist\Athlos-Suite-$v-Windows.zip" -CompressionLevel Optimal -Force
+          Remove-Item "dist\Athlos Suite.exe"
+
       - name: Carica gli EXE
         uses: actions/upload-artifact@v4
         with:
           name: Athlos-Suite-Windows
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/*.zip
           retention-days: 30
+
+      - name: Controllo antivirus con Microsoft Defender
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate | Out-Null
+          $ver = (Get-MpComputerStatus).AntivirusSignatureVersion
+          $files = @(Get-ChildItem dist\*.exe, dist\*.zip) + @(Get-Item 'dist\win-unpacked\Athlos Suite.exe')
+          foreach ($f in $files) {
+            $out = & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+            $res = if ($LASTEXITCODE -eq 0) { 'pulito' } elseif ($LASTEXITCODE -eq 2) { 'MINACCIA: ' + (($out | Select-String 'Threat') -join ' ') } else { "codice $LASTEXITCODE" }
+            Write-Output "::notice title=Defender $($f.Name)::$res (firme $ver)"
+          }
+
+      - name: Carica su GoFile (avvio manuale con "gofile" o commit con [gofile])
+        if: inputs.gofile || contains(github.event.head_commit.message, '[gofile]')
+        shell: bash
+        run: |
+          for f in dist/*.zip; do
+            res=$(curl -sS --retry 3 -F "file=@$f" https://upload.gofile.io/uploadfile)
+            page=$(echo "$res" | node -p "const r=JSON.parse(require('fs').readFileSync(0,'utf8')); r.status==='ok' ? r.data.downloadPage : ''")
+            [ -n "$page" ] || { echo "$res"; exit 1; }
+            echo "::notice title=GoFile $(basename "$f")::$page"
+          done
 
       - name: Versione
         id: ver

@@ -1,0 +1,159 @@
+— Scegli il corso —¦— Choose the course —¦— Elige el curso —¦— Choisissez le cours —¦— Kurs wählen —¦— Escolha o curso —
+· da consegnare¦· to be delivered¦· por entregar¦· à remettre¦· noch abzugeben¦· a entregar
+Da consegnare¦To be delivered¦Por entregar¦À remettre¦Noch abzugeben¦A entregar
+· scade il {0}¦· expires on {0}¦· vence el {0}¦· expire le {0}¦· läuft am {0} ab¦· vence em {0}
+· scadenza {0}¦· expiry {0}¦· vencimiento {0}¦· échéance {0}¦· Ablauf {0}¦· vencimento {0}
+{0} / mese¦{0} / month¦{0} / mes¦{0} / mois¦{0} / Monat¦{0} / mês
+{0} iscrizione: {1} · {2}¦{0} enrollment: {1} · {2}¦{0} inscripción: {1} · {2}¦{0} inscription : {1} · {2}¦{0} Anmeldung: {1} · {2}¦{0} inscrição: {1} · {2}
+{0}{1} · {2}/mese¦{0}{1} · {2}/month¦{0}{1} · {2}/mes¦{0}{1} · {2}/mois¦{0}{1} · {2}/Monat¦{0}{1} · {2}/mês
+{0}{1} atleti¦{0}{1} athletes¦{0}{1} atletas¦{0}{1} athlètes¦{0}{1} Athleten¦{0}{1} atletas
+{0} · {1} al mese · dal¦{0} · {1} per month · since¦{0} · {1} al mes · desde el¦{0} · {1} par mois · depuis le¦{0} · {1} pro Monat · seit¦{0} · {1} por mês · desde
++1 anno da oggi¦+1 year from today¦+1 año desde hoy¦+1 an à partir d'aujourd'hui¦+1 Jahr ab heute¦+1 ano a partir de hoje
+Accedi o registra la palestra¦Sign in or register the club¦Inicia sesión o registra el club¦Connectez-vous ou inscrivez le club¦Anmelden oder Verein registrieren¦Entre ou registre o clube
+Account della palestra¦Club account¦Cuenta del club¦Compte du club¦Vereinskonto¦Conta do clube
+Account e sincronizzazione¦Account and sync¦Cuenta y sincronización¦Compte et synchronisation¦Konto und Synchronisierung¦Conta e sincronização
+Aggiungi corso¦Add course¦Añadir curso¦Ajouter un cours¦Kurs hinzufügen¦Adicionar curso
+Aggiungi genitore o tutore¦Add parent or guardian¦Añadir padre/madre o tutor¦Ajouter un parent ou tuteur¦Elternteil oder Vormund hinzufügen¦Adicionar pai/mãe ou responsável
+al mese¦per month¦al mes¦par mois¦pro Monat¦por mês
+Allergie, livello, taglia del body…¦Allergies, level, leotard size…¦Alergias, nivel, talla del maillot…¦Allergies, niveau, taille du justaucorps…¦Allergien, Niveau, Anzuggröße…¦Alergias, nível, tamanho do collant…
+anagrafiche senza corso: aprile da Anagrafiche e scegli “Modulo di iscrizione” per assegnare corso e quote.¦records without a course: open them from Records and choose “Enrollment form” to assign course and fees.¦fichas sin curso: ábrelas desde Fichas y elige “Formulario de inscripción” para asignar curso y cuotas.¦fiches sans cours : ouvrez-les depuis Fiches et choisissez « Formulaire d'inscription » pour attribuer cours et tarifs.¦Datensätze ohne Kurs: öffne sie unter Datensätze und wähle „Anmeldeformular“, um Kurs und Beiträge zuzuweisen.¦fichas sem curso: abra-as em Fichas e escolha “Ficha de inscrição” para atribuir curso e mensalidades.
+Ancora nessun corso.¦No courses yet.¦Aún no hay cursos.¦Aucun cours pour l'instant.¦Noch keine Kurse.¦Ainda nenhum curso.
+Ancora nessuna iscrizione¦No enrollments yet¦Aún no hay inscripciones¦Aucune inscription pour l'instant¦Noch keine Anmeldungen¦Ainda nenhuma inscrição
+Apri il modulo di iscrizione per scegliere il corso: quota mensile e quota di iscrizione verranno calcolate da sole.¦Open the enrollment form to choose the course: monthly fee and enrollment fee are calculated automatically.¦Abre el formulario de inscripción para elegir el curso: la cuota mensual y la de inscripción se calculan solas.¦Ouvrez le formulaire d'inscription pour choisir le cours : la cotisation mensuelle et les frais d'inscription se calculent tout seuls.¦Öffne das Anmeldeformular, um den Kurs zu wählen: Monats- und Anmeldebeitrag werden automatisch berechnet.¦Abra a ficha de inscrição para escolher o curso: a mensalidade e a taxa de inscrição são calculadas sozinhas.
+Athlos riunisce anagrafiche, ricevute, certificati medici, stampa, grafica, video e comunicazione. Un solo account per tutta la palestra: computer e telefoni di segreteria, istruttori e titolare lavorano sugli stessi dati, sempre aggiornati.¦Athlos brings together records, receipts, medical certificates, printing, graphics, video and messaging. One account for the whole club: the office, coaches and owner work on the same data from computers and phones, always up to date.¦Athlos reúne fichas, recibos, certificados médicos, impresión, gráficos, vídeo y comunicación. Una sola cuenta para todo el club: secretaría, entrenadores y titular trabajan con los mismos datos en ordenadores y móviles, siempre actualizados.¦Athlos réunit fiches, reçus, certificats médicaux, impression, graphisme, vidéo et communication. Un seul compte pour tout le club : secrétariat, entraîneurs et dirigeant travaillent sur les mêmes données, sur ordinateurs et téléphones, toujours à jour.¦Athlos vereint Datensätze, Quittungen, ärztliche Atteste, Druck, Grafik, Video und Kommunikation. Ein Konto für den ganzen Verein: Büro, Trainer und Inhaber arbeiten auf Computern und Handys mit denselben, stets aktuellen Daten.¦O Athlos reúne fichas, recibos, atestados médicos, impressão, design, vídeo e comunicação. Uma só conta para todo o clube: secretaria, instrutores e dono trabalham com os mesmos dados em computadores e celulares, sempre atualizados.
+Atleta minorenne: WhatsApp ed email vanno al genitore¦Minor athlete: WhatsApp and email go to the parent¦Atleta menor: WhatsApp y email van al padre/madre¦Athlète mineur : WhatsApp et e-mail vont au parent¦Minderjährig: WhatsApp und E-Mail gehen an die Eltern¦Atleta menor: WhatsApp e e-mail vão para o responsável
+Attenzione: il codice fiscale non sembra valido¦Warning: the tax code does not look valid¦Atención: el código fiscal no parece válido¦Attention : le code fiscal ne semble pas valide¦Achtung: die Steuernummer scheint ungültig¦Atenção: o código fiscal não parece válido
+Cambia sede¦Change site¦Cambiar sede¦Changer de site¦Standort wechseln¦Mudar unidade
+Carta d'identità¦ID card¦Documento de identidad¦Carte d'identité¦Personalausweis¦Documento de identidade
+Cerca per nome, cognome, codice fiscale o corso…¦Search by name, surname, tax code or course…¦Buscar por nombre, apellido, código fiscal o curso…¦Rechercher par nom, prénom, code fiscal ou cours…¦Nach Name, Nachname, Steuernummer oder Kurs suchen…¦Pesquisar por nome, sobrenome, código fiscal ou curso…
+Certificati mancanti o scaduti¦Missing or expired certificates¦Certificados faltantes o vencidos¦Certificats manquants ou expirés¦Fehlende oder abgelaufene Atteste¦Atestados em falta ou vencidos
+Certificato mancante¦Certificate missing¦Certificado faltante¦Certificat manquant¦Attest fehlt¦Atestado em falta
+Certificato medico valido fino al¦Medical certificate valid until¦Certificado médico válido hasta el¦Certificat médical valable jusqu'au¦Ärztliches Attest gültig bis¦Atestado médico válido até
+Cloud non avviato:¦Cloud not started:¦Nube no iniciada:¦Cloud non démarré :¦Cloud nicht gestartet:¦Nuvem não iniciada:
+Codice letto, ma non contiene dati anagrafici riconoscibili. Riprova o inserisci i dati a mano.¦Code read, but it contains no recognizable personal data. Try again or enter the data by hand.¦Código leído, pero no contiene datos personales reconocibles. Inténtalo de nuevo o introduce los datos a mano.¦Code lu, mais il ne contient aucune donnée personnelle reconnaissable. Réessayez ou saisissez les données à la main.¦Code gelesen, aber er enthält keine erkennbaren Personendaten. Erneut versuchen oder Daten von Hand eingeben.¦Código lido, mas não contém dados pessoais reconhecíveis. Tente de novo ou digite os dados à mão.
+Consenso foto e video¦Photo and video consent¦Consentimiento de fotos y vídeos¦Consentement photo et vidéo¦Foto- und Videoeinwilligung¦Consentimento de fotos e vídeos
+Consenso privacy (GDPR)¦Privacy consent (GDPR)¦Consentimiento de privacidad (RGPD)¦Consentement de confidentialité (RGPD)¦Datenschutzeinwilligung (DSGVO)¦Consentimento de privacidade (RGPD)
+Corsi e prezzi¦Courses and prices¦Cursos y precios¦Cours et tarifs¦Kurse und Preise¦Cursos e preços
+Corso¦Course¦Curso¦Cours¦Kurs¦Curso
+Corso e quote¦Course and fees¦Curso y cuotas¦Cours et tarifs¦Kurs und Beiträge¦Curso e mensalidades
+Da incassare · {0}¦To collect · {0}¦Por cobrar · {0}¦À encaisser · {0}¦Offen · {0}¦A receber · {0}
+Da pagare {0}¦Due {0}¦A pagar {0}¦À payer {0}¦Fällig {0}¦A pagar {0}
+Data e luogo di nascita¦Date and place of birth¦Fecha y lugar de nacimiento¦Date et lieu de naissance¦Geburtsdatum und -ort¦Data e local de nascimento
+Dati sincronizzati¦Data synced¦Datos sincronizados¦Données synchronisées¦Daten synchronisiert¦Dados sincronizados
+Deve¦Owes¦Debe¦Doit¦Schuldet¦Deve
+Deve ancora {0}¦Still owes {0}¦Todavía debe {0}¦Doit encore {0}¦Schuldet noch {0}¦Ainda deve {0}
+Documento letto: {0} compilati¦Document read: {0} filled in¦Documento leído: {0} completados¦Document lu : {0} remplis¦Dokument gelesen: {0} ausgefüllt¦Documento lido: {0} preenchidos
+Dopo il salvataggio puoi emettere subito la ricevuta.¦After saving you can issue the receipt right away.¦Después de guardar puedes emitir el recibo enseguida.¦Après l'enregistrement, vous pouvez émettre le reçu tout de suite.¦Nach dem Speichern kannst du sofort die Quittung ausstellen.¦Depois de salvar você pode emitir o recibo na hora.
+Elenco iscrizioni e pagamenti¦Enrollments and payments list¦Lista de inscripciones y pagos¦Liste des inscriptions et paiements¦Liste der Anmeldungen und Zahlungen¦Lista de inscrições e pagamentos
+Elimina corso¦Delete course¦Eliminar curso¦Supprimer le cours¦Kurs löschen¦Excluir curso
+Email: {0}¦Email: {0}¦Email: {0}¦E-mail : {0}¦E-Mail: {0}¦E-mail: {0}
+Email: manca l'indirizzo¦Email: address missing¦Email: falta la dirección¦E-mail : adresse manquante¦E-Mail: Adresse fehlt¦E-mail: falta o endereço
+Errore di sincronizzazione¦Sync error¦Error de sincronización¦Erreur de synchronisation¦Synchronisierungsfehler¦Erro de sincronização
+Es. “Pre-agonistica 2 volte a settimana”, “Agonistica”, “Baby 3-5 anni”. La quota mensile e quella di iscrizione del corso vengono proposte nel modulo di iscrizione e nelle ricevute.¦E.g. “Pre-competitive twice a week”, “Competitive”, “Baby 3-5 years”. The course's monthly and enrollment fees are suggested in the enrollment form and on receipts.¦Ej. “Precompetición 2 veces por semana”, “Competición”, “Baby 3-5 años”. La cuota mensual y la de inscripción del curso se proponen en el formulario de inscripción y en los recibos.¦Ex. « Pré-compétition 2 fois par semaine », « Compétition », « Baby 3-5 ans ». La cotisation mensuelle et les frais d'inscription du cours sont proposés dans le formulaire d'inscription et sur les reçus.¦Z. B. „Vorwettkampf 2x pro Woche“, „Wettkampf“, „Baby 3-5 Jahre“. Monats- und Anmeldebeitrag des Kurses werden im Anmeldeformular und auf Quittungen vorgeschlagen.¦Ex. “Pré-competição 2 vezes por semana”, “Competição”, “Baby 3-5 anos”. A mensalidade e a taxa de inscrição do curso são sugeridas na ficha de inscrição e nos recibos.
+Es. 333 123 4567¦E.g. 333 123 4567¦Ej. 333 123 4567¦Ex. 333 123 4567¦Z. B. 333 123 4567¦Ex. 333 123 4567
+Es. Agonistica¦E.g. Competitive¦Ej. Competición¦Ex. Compétition¦Z. B. Wettkampf¦Ex. Competição
+Es. Giarre¦E.g. Springfield¦Ej. Valencia¦Ex. Lyon¦Z. B. Köln¦Ex. Porto
+Es. Lun-Mer 17:00¦E.g. Mon-Wed 5 pm¦Ej. Lun-Mié 17:00¦Ex. Lun-Mer 17h00¦Z. B. Mo-Mi 17:00¦Ex. Seg-Qua 17:00
+Es. Sede di Giarre¦E.g. Downtown site¦Ej. Sede Centro¦Ex. Site du centre¦Z. B. Standort Mitte¦Ex. Unidade Centro
+Esci¦Sign out¦Salir¦Se déconnecter¦Abmelden¦Sair
+Esci dall'account su questo dispositivo¦Sign out of the account on this device¦Cerrar sesión en este dispositivo¦Se déconnecter du compte sur cet appareil¦Auf diesem Gerät vom Konto abmelden¦Sair da conta neste dispositivo
+Fotocamera non disponibile su questo dispositivo¦Camera not available on this device¦Cámara no disponible en este dispositivo¦Caméra non disponible sur cet appareil¦Kamera auf diesem Gerät nicht verfügbar¦Câmera não disponível neste dispositivo
+Fotocamera non disponibile:¦Camera not available:¦Cámara no disponible:¦Caméra non disponible :¦Kamera nicht verfügbar:¦Câmera não disponível:
+Giorni e orari¦Days and times¦Días y horarios¦Jours et horaires¦Tage und Uhrzeiten¦Dias e horários
+I corsi e i prezzi si impostano in Discipline.¦Courses and prices are set in Disciplines.¦Los cursos y precios se configuran en Disciplinas.¦Les cours et tarifs se règlent dans Disciplines.¦Kurse und Preise werden unter Disziplinen festgelegt.¦Os cursos e preços são definidos em Modalidades.
+Il dettaglio di tutti i pagamenti è nella scheda dell'atleta.¦All payment details are on the athlete's page.¦El detalle de todos los pagos está en la ficha del atleta.¦Le détail de tous les paiements se trouve sur la fiche de l'athlète.¦Alle Zahlungsdetails stehen auf der Athletenseite.¦O detalhe de todos os pagamentos está na ficha do atleta.
+Immagine non scaricata¦Image not downloaded¦Imagen no descargada¦Image non téléchargée¦Bild nicht heruntergeladen¦Imagem não baixada
+Immagine non sincronizzata¦Image not synced¦Imagen no sincronizada¦Image non synchronisée¦Bild nicht synchronisiert¦Imagem não sincronizada
+In attesa del lettore… (puoi anche incollare qui il codice fiscale o le righe MRZ)¦Waiting for the scanner… (you can also paste the tax code or the MRZ lines here)¦Esperando el lector… (también puedes pegar aquí el código fiscal o las líneas MRZ)¦En attente du lecteur… (vous pouvez aussi coller ici le code fiscal ou les lignes MRZ)¦Warte auf den Scanner… (du kannst hier auch die Steuernummer oder die MRZ-Zeilen einfügen)¦Aguardando o leitor… (você também pode colar aqui o código fiscal ou as linhas MRZ)
+Incassa iscrizione¦Collect enrollment fee¦Cobrar inscripción¦Encaisser l'inscription¦Anmeldebeitrag kassieren¦Receber inscrição
+Incassa ora¦Collect now¦Cobrar ahora¦Encaisser maintenant¦Jetzt kassieren¦Receber agora
+Indirizzo di residenza¦Home address¦Dirección de residencia¦Adresse de résidence¦Wohnadresse¦Endereço de residência
+Inizio del corso¦Course start¦Inicio del curso¦Début du cours¦Kursbeginn¦Início do curso
+Inquadra il codice a barre del documento, ben illuminato e dritto.¦Frame the document's barcode, well lit and straight.¦Encuadra el código de barras del documento, bien iluminado y recto.¦Cadrez le code-barres du document, bien éclairé et droit.¦Richte den Barcode des Dokuments gut beleuchtet und gerade aus.¦Enquadre o código de barras do documento, bem iluminado e reto.
+Invia iscrizione per email¦Send enrollment by email¦Enviar inscripción por email¦Envoyer l'inscription par e-mail¦Anmeldung per E-Mail senden¦Enviar inscrição por e-mail
+Invia iscrizione su WhatsApp¦Send enrollment on WhatsApp¦Enviar inscripción por WhatsApp¦Envoyer l'inscription sur WhatsApp¦Anmeldung per WhatsApp senden¦Enviar inscrição pelo WhatsApp
+Iscritti¦Enrolled¦Inscritos¦Inscrits¦Angemeldet¦Inscritos
+Iscrizione aggiornata¦Enrollment updated¦Inscripción actualizada¦Inscription mise à jour¦Anmeldung aktualisiert¦Inscrição atualizada
+Iscrizione di {0} inviata per email¦{0}'s enrollment sent by email¦Inscripción de {0} enviada por email¦Inscription de {0} envoyée par e-mail¦Anmeldung von {0} per E-Mail gesendet¦Inscrição de {0} enviada por e-mail
+Iscrizione di {0} inviata su WhatsApp¦{0}'s enrollment sent on WhatsApp¦Inscripción de {0} enviada por WhatsApp¦Inscription de {0} envoyée sur WhatsApp¦Anmeldung von {0} per WhatsApp gesendet¦Inscrição de {0} enviada pelo WhatsApp
+Iscrizione salvata · tessera n. {0}¦Enrollment saved · card no. {0}¦Inscripción guardada · carné n.º {0}¦Inscription enregistrée · carte n° {0}¦Anmeldung gespeichert · Ausweis Nr. {0}¦Inscrição salva · carteirinha n.º {0}
+Leggi documento con il lettore di codici a barre¦Read the ID with the barcode scanner¦Lee el documento con el lector de códigos de barras¦Lire la pièce d'identité avec le lecteur de codes-barres¦Ausweis mit dem Barcodescanner lesen¦Ler o documento com o leitor de código de barras
+Leggi il documento¦Read the ID¦Leer el documento¦Lire la pièce d'identité¦Ausweis lesen¦Ler o documento
+Leggi il documento con il lettore: nome, codice fiscale, data e luogo di nascita si compilano da soli.¦Read the ID with the scanner: name, tax code, date and place of birth fill in by themselves.¦Lee el documento con el lector: nombre, código fiscal, fecha y lugar de nacimiento se rellenan solos.¦Lisez la pièce d'identité avec le lecteur : nom, code fiscal, date et lieu de naissance se remplissent tout seuls.¦Lies den Ausweis mit dem Scanner: Name, Steuernummer, Geburtsdatum und -ort werden automatisch ausgefüllt.¦Leia o documento com o leitor: nome, código fiscal, data e local de nascimento são preenchidos sozinhos.
+Lettore di codici a barre¦Barcode scanner¦Lector de códigos de barras¦Lecteur de codes-barres¦Barcodescanner¦Leitor de código de barras
+Lettore non disponibile¦Scanner not available¦Lector no disponible¦Lecteur non disponible¦Scanner nicht verfügbar¦Leitor não disponível
+Manca il numero di telefono: aggiungilo nel modulo¦Phone number missing: add it in the form¦Falta el número de teléfono: añádelo en el formulario¦Numéro de téléphone manquant : ajoutez-le dans le formulaire¦Telefonnummer fehlt: im Formular ergänzen¦Falta o número de telefone: adicione-o na ficha
+Manca l'indirizzo email: aggiungilo nel modulo¦Email address missing: add it in the form¦Falta la dirección de email: añádela en el formulario¦Adresse e-mail manquante : ajoutez-la dans le formulaire¦E-Mail-Adresse fehlt: im Formular ergänzen¦Falta o endereço de e-mail: adicione-o na ficha
+Mesi da pagare¦Months due¦Meses por pagar¦Mois à payer¦Offene Monate¦Meses a pagar
+Mesi da pagare: {0}.¦Months due: {0}.¦Meses por pagar: {0}.¦Mois à payer : {0}.¦Offene Monate: {0}.¦Meses a pagar: {0}.
+Modifica iscrizione¦Edit enrollment¦Editar inscripción¦Modifier l'inscription¦Anmeldung bearbeiten¦Editar inscrição
+Modulo di iscrizione¦Enrollment form¦Formulario de inscripción¦Formulaire d'inscription¦Anmeldeformular¦Ficha de inscrição
+Modulo di iscrizione con lettore di codici a barre, corsi, quote e situazione dei pagamenti.¦Enrollment form with barcode scanner, courses, fees and payment status.¦Formulario de inscripción con lector de códigos de barras, cursos, cuotas y estado de los pagos.¦Formulaire d'inscription avec lecteur de codes-barres, cours, tarifs et état des paiements.¦Anmeldeformular mit Barcodescanner, Kursen, Beiträgen und Zahlungsstatus.¦Ficha de inscrição com leitor de código de barras, cursos, mensalidades e situação dos pagamentos.
+Nessun corso assegnato¦No course assigned¦Ningún curso asignado¦Aucun cours attribué¦Kein Kurs zugewiesen¦Nenhum curso atribuído
+Nessun corso: aggiungi i corsi con i loro prezzi da “Modifica”.¦No courses: add courses and their prices from “Edit”.¦Sin cursos: añade los cursos con sus precios desde “Editar”.¦Aucun cours : ajoutez les cours et leurs tarifs via « Modifier ».¦Keine Kurse: füge Kurse mit Preisen über „Bearbeiten“ hinzu.¦Nenhum curso: adicione os cursos com os preços em “Editar”.
+Nessun pagamento registrato.¦No payments recorded.¦Ningún pago registrado.¦Aucun paiement enregistré.¦Keine Zahlungen erfasst.¦Nenhum pagamento registrado.
+Nessuna quota in sospeso¦No pending fees¦Ninguna cuota pendiente¦Aucune cotisation en attente¦Keine offenen Beiträge¦Nenhuma mensalidade pendente
+Nome del corso¦Course name¦Nombre del curso¦Nom du cours¦Kursname¦Nome do curso
+Nome della sede¦Site name¦Nombre de la sede¦Nom du site¦Name des Standorts¦Nome da unidade
+Nome non valido¦Invalid name¦Nombre no válido¦Nom non valide¦Ungültiger Name¦Nome inválido
+Numero assegnato in locale (cloud non raggiungibile)¦Number assigned locally (cloud not reachable)¦Número asignado en local (nube no disponible)¦Numéro attribué en local (cloud injoignable)¦Nummer lokal vergeben (Cloud nicht erreichbar)¦Número atribuído localmente (nuvem inacessível)
+Numero documento¦Document number¦Número de documento¦Numéro du document¦Dokumentnummer¦Número do documento
+Nuova iscrizione¦New enrollment¦Nueva inscripción¦Nouvelle inscription¦Neue Anmeldung¦Nova inscrição
+Nuova iscrizione (lettore documento)¦New enrollment (ID scanner)¦Nueva inscripción (lector de documento)¦Nouvelle inscription (lecteur de pièce)¦Neue Anmeldung (Ausweisscanner)¦Nova inscrição (leitor de documento)
+Online¦Online¦En línea¦En ligne¦Online¦Online
+Ora puoi stamparla o inviarla su WhatsApp ed email¦Now you can print it or send it on WhatsApp and email¦Ahora puedes imprimirla o enviarla por WhatsApp y email¦Vous pouvez maintenant l'imprimer ou l'envoyer sur WhatsApp et par e-mail¦Jetzt kannst du sie drucken oder per WhatsApp und E-Mail senden¦Agora você pode imprimir ou enviar pelo WhatsApp e e-mail
+Pagamenti regolari¦Payments up to date¦Pagos al día¦Paiements à jour¦Zahlungen aktuell¦Pagamentos em dia
+Pagamenti: in regola.¦Payments: up to date.¦Pagos: al día.¦Paiements : à jour.¦Zahlungen: aktuell.¦Pagamentos: em dia.
+Pagata¦Paid¦Pagada¦Payée¦Bezahlt¦Paga
+Pagato finora:¦Paid so far:¦Pagado hasta ahora:¦Payé jusqu'ici :¦Bisher bezahlt:¦Pago até agora:
+Pagato in totale¦Total paid¦Pagado en total¦Total payé¦Insgesamt bezahlt¦Total pago
+Passa il codice a barre del documento sul lettore: i dati si compilano da soli.¦Pass the document's barcode over the scanner: the data fill in by themselves.¦Pasa el código de barras del documento por el lector: los datos se rellenan solos.¦Passez le code-barres du document sur le lecteur : les données se remplissent toutes seules.¦Halte den Barcode des Dokuments an den Scanner: die Daten werden automatisch ausgefüllt.¦Passe o código de barras do documento no leitor: os dados são preenchidos sozinhos.
+Passaporto¦Passport¦Pasaporte¦Passeport¦Reisepass¦Passaporte
+Per ogni disciplina imposti i corsi con i loro prezzi: nel modulo di iscrizione li scegli dal menu a tendina e le quote si compilano da sole.¦For each discipline set the courses and their prices: in the enrollment form you pick them from the drop-down and the fees fill in by themselves.¦Para cada disciplina configuras los cursos con sus precios: en el formulario de inscripción los eliges en el menú desplegable y las cuotas se rellenan solas.¦Pour chaque discipline, définissez les cours et leurs tarifs : dans le formulaire d'inscription vous les choisissez dans le menu déroulant et les montants se remplissent tout seuls.¦Lege für jede Disziplin die Kurse mit Preisen fest: im Anmeldeformular wählst du sie aus der Liste und die Beiträge werden automatisch ausgefüllt.¦Para cada modalidade defina os cursos com seus preços: na ficha de inscrição você os escolhe no menu suspenso e as mensalidades são preenchidas sozinhas.
+Premi “Nuova iscrizione” e leggi il documento con il lettore di codici a barre.¦Press “New enrollment” and read the ID with the barcode scanner.¦Pulsa “Nueva inscripción” y lee el documento con el lector de códigos de barras.¦Appuyez sur « Nouvelle inscription » et lisez la pièce d'identité avec le lecteur de codes-barres.¦Drücke „Neue Anmeldung“ und lies den Ausweis mit dem Barcodescanner.¦Toque em “Nova inscrição” e leia o documento com o leitor de código de barras.
+Prova a cambiare ricerca o filtro.¦Try changing the search or filter.¦Prueba a cambiar la búsqueda o el filtro.¦Essayez de modifier la recherche ou le filtre.¦Versuche eine andere Suche oder einen anderen Filter.¦Tente mudar a pesquisa ou o filtro.
+Questo dispositivo lavora senza account (solo dati locali)¦This device works without an account (local data only)¦Este dispositivo funciona sin cuenta (solo datos locales)¦Cet appareil fonctionne sans compte (données locales uniquement)¦Dieses Gerät arbeitet ohne Konto (nur lokale Daten)¦Este dispositivo funciona sem conta (só dados locais)
+Questo dispositivo smetterà di ricevere e inviare i dati della palestra finché non accedi di nuovo. I dati già presenti restano sul dispositivo.¦This device will stop receiving and sending the club's data until you sign in again. The data already here stay on the device.¦Este dispositivo dejará de recibir y enviar los datos del club hasta que vuelvas a iniciar sesión. Los datos ya presentes se quedan en el dispositivo.¦Cet appareil cessera de recevoir et d'envoyer les données du club jusqu'à ce que vous vous reconnectiez. Les données déjà présentes restent sur l'appareil.¦Dieses Gerät empfängt und sendet die Vereinsdaten erst wieder, wenn du dich erneut anmeldest. Vorhandene Daten bleiben auf dem Gerät.¦Este dispositivo deixará de receber e enviar os dados do clube até você entrar de novo. Os dados já presentes ficam no dispositivo.
+Quota d'iscrizione¦Enrollment fee¦Cuota de inscripción¦Frais d'inscription¦Anmeldebeitrag¦Taxa de inscrição
+quota di iscrizione¦enrollment fee¦cuota de inscripción¦frais d'inscription¦Anmeldebeitrag¦taxa de inscrição
+Quota di iscrizione da pagare.¦Enrollment fee due.¦Cuota de inscripción por pagar.¦Frais d'inscription à payer.¦Anmeldebeitrag offen.¦Taxa de inscrição a pagar.
+Quote mensili¦Monthly fees¦Cuotas mensuales¦Cotisations mensuelles¦Monatsbeiträge¦Mensalidades
+Registra un pagamento¦Record a payment¦Registrar un pago¦Enregistrer un paiement¦Zahlung erfassen¦Registrar um pagamento
+Ric. n. {0}/{1}¦Rec. no. {0}/{1}¦Rec. n.º {0}/{1}¦Reçu n° {0}/{1}¦Quittung Nr. {0}/{1}¦Rec. n.º {0}/{1}
+Ricordati di portarci il certificato medico.¦Remember to bring us the medical certificate.¦Recuerda traernos el certificado médico.¦N'oubliez pas de nous apporter le certificat médical.¦Denk daran, uns das ärztliche Attest zu bringen.¦Lembre-se de nos trazer o atestado médico.
+Salva iscrizione¦Save enrollment¦Guardar inscripción¦Enregistrer l'inscription¦Anmeldung speichern¦Salvar inscrição
+Scade tra {0} giorni¦Expires in {0} days¦Vence en {0} días¦Expire dans {0} jours¦Läuft in {0} Tagen ab¦Vence em {0} dias
+Scadenza documento¦Document expiry¦Vencimiento del documento¦Expiration du document¦Ablauf des Dokuments¦Validade do documento
+Scegli il corso per vedere le quote da pagare.¦Choose the course to see the fees due.¦Elige el curso para ver las cuotas a pagar.¦Choisissez le cours pour voir les montants à payer.¦Wähle den Kurs, um die offenen Beiträge zu sehen.¦Escolha o curso para ver as mensalidades a pagar.
+Scegli il tipo di corso¦Choose the course type¦Elige el tipo de curso¦Choisissez le type de cours¦Kursart wählen¦Escolha o tipo de curso
+Scegli la sede in cui lavori adesso. Tutte le sedi condividono gli stessi atleti, corsi e pagamenti, sempre aggiornati.¦Choose the site you are working at now. All sites share the same athletes, courses and payments, always up to date.¦Elige la sede en la que trabajas ahora. Todas las sedes comparten los mismos atletas, cursos y pagos, siempre actualizados.¦Choisissez le site où vous travaillez maintenant. Tous les sites partagent les mêmes athlètes, cours et paiements, toujours à jour.¦Wähle den Standort, an dem du gerade arbeitest. Alle Standorte teilen dieselben Athleten, Kurse und Zahlungen, immer aktuell.¦Escolha a unidade onde você trabalha agora. Todas as unidades compartilham os mesmos atletas, cursos e pagamentos, sempre atualizados.
+Scegli sede¦Choose site¦Elegir sede¦Choisir le site¦Standort wählen¦Escolher unidade
+Scorciatoie¦Shortcuts¦Atajos¦Raccourcis¦Kurzwahl¦Atalhos
+Sede “{0}” aggiunta¦Site “{0}” added¦Sede “{0}” añadida¦Site « {0} » ajouté¦Standort „{0}“ hinzugefügt¦Unidade “{0}” adicionada
+Sedi¦Sites¦Sedes¦Sites¦Standorte¦Unidades
+Senza internet: le modifiche partiranno appena torna la connessione¦No internet: changes will be sent as soon as the connection is back¦Sin internet: los cambios se enviarán en cuanto vuelva la conexión¦Pas d'internet : les modifications partiront dès le retour de la connexion¦Kein Internet: Änderungen werden gesendet, sobald die Verbindung zurück ist¦Sem internet: as alterações serão enviadas assim que a conexão voltar
+Sessione scaduta: accedi di nuovo¦Session expired: sign in again¦Sesión caducada: inicia sesión de nuevo¦Session expirée : reconnectez-vous¦Sitzung abgelaufen: erneut anmelden¦Sessão expirada: entre de novo
+Sincronizza ora¦Sync now¦Sincronizar ahora¦Synchroniser maintenant¦Jetzt synchronisieren¦Sincronizar agora
+Sincronizzazione ferma¦Sync stopped¦Sincronización detenida¦Synchronisation arrêtée¦Synchronisierung gestoppt¦Sincronização parada
+Sincronizzazione in corso…¦Syncing…¦Sincronizando…¦Synchronisation en cours…¦Wird synchronisiert…¦Sincronizando…
+Stampa e condividi¦Print and share¦Imprimir y compartir¦Imprimer et partager¦Drucken und teilen¦Imprimir e compartilhar
+Stampa modulo di iscrizione¦Print enrollment form¦Imprimir formulario de inscripción¦Imprimer le formulaire d'inscription¦Anmeldeformular drucken¦Imprimir ficha de inscrição
+Telefono / WhatsApp¦Phone / WhatsApp¦Teléfono / WhatsApp¦Téléphone / WhatsApp¦Telefon / WhatsApp¦Telefone / WhatsApp
+Tessera n.¦Card no.¦Carné n.º¦Carte n°¦Ausweis Nr.¦Carteirinha n.º
+Tessera sanitaria, carta d'identità o passaporto¦Health card, ID card or passport¦Tarjeta sanitaria, documento de identidad o pasaporte¦Carte vitale, carte d'identité ou passeport¦Gesundheitskarte, Personalausweis oder Reisepass¦Cartão de saúde, documento de identidade ou passaporte
+Tessera sanitaria, carta d'identità o passaporto · anche con la fotocamera¦Health card, ID card or passport · also with the camera¦Tarjeta sanitaria, documento de identidad o pasaporte · también con la cámara¦Carte vitale, carte d'identité ou passeport · aussi avec la caméra¦Gesundheitskarte, Personalausweis oder Reisepass · auch mit der Kamera¦Cartão de saúde, documento de identidade ou passaporte · também com a câmera
+Tipo di corso¦Course type¦Tipo de curso¦Type de cours¦Kursart¦Tipo de curso
+Tutto sincronizzato¦All synced¦Todo sincronizado¦Tout est synchronisé¦Alles synchronisiert¦Tudo sincronizado
+Ultima usata¦Last used¦Última usada¦Dernier utilisé¦Zuletzt verwendet¦Última usada
+Una nuova palestra della società¦A new gym of the club¦Un nuevo gimnasio del club¦Une nouvelle salle du club¦Eine neue Halle des Vereins¦Uma nova academia do clube
+Usa la fotocamera¦Use the camera¦Usar la cámara¦Utiliser la caméra¦Kamera verwenden¦Usar a câmera
+Uscire dall'account?¦Sign out of the account?¦¿Cerrar sesión?¦Se déconnecter du compte ?¦Vom Konto abmelden?¦Sair da conta?
+Valido fino al {0}¦Valid until {0}¦Válido hasta el {0}¦Valable jusqu'au {0}¦Gültig bis {0}¦Válido até {0}
+Verde = pagato · rosso = da pagare · grigio = mesi futuri. Clicca un mese da pagare per emettere la ricevuta.¦Green = paid · red = due · grey = future months. Click a due month to issue the receipt.¦Verde = pagado · rojo = por pagar · gris = meses futuros. Haz clic en un mes por pagar para emitir el recibo.¦Vert = payé · rouge = à payer · gris = mois futurs. Cliquez sur un mois à payer pour émettre le reçu.¦Grün = bezahlt · rot = offen · grau = künftige Monate. Klicke auf einen offenen Monat, um die Quittung auszustellen.¦Verde = pago · vermelho = a pagar · cinza = meses futuros. Clique num mês a pagar para emitir o recibo.
+Via, numero civico¦Street and number¦Calle y número¦Rue et numéro¦Straße und Hausnummer¦Rua e número
+WhatsApp: {0}¦WhatsApp: {0}¦WhatsApp: {0}¦WhatsApp : {0}¦WhatsApp: {0}¦WhatsApp: {0}
+WhatsApp: manca il numero¦WhatsApp: number missing¦WhatsApp: falta el número¦WhatsApp : numéro manquant¦WhatsApp: Nummer fehlt¦WhatsApp: falta o número
+Ciao {nome}!¦Hi {nome}!¦¡Hola {nome}!¦Bonjour {nome} !¦Hallo {nome}!¦Olá {nome}!
+Ti confermiamo l'iscrizione di {atleta} a {corso}.¦We confirm the enrollment of {atleta} in {corso}.¦Te confirmamos la inscripción de {atleta} en {corso}.¦Nous vous confirmons l'inscription de {atleta} à {corso}.¦Wir bestätigen die Anmeldung von {atleta} bei {corso}.¦Confirmamos a inscrição de {atleta} em {corso}.
+la nostra società¦our club¦nuestro club¦notre club¦unserem Verein¦nosso clube
+Guarda il video tutorial¦Watch the video tutorial¦Ver el vídeo tutorial¦Voir le tutoriel vidéo¦Video-Tutorial ansehen¦Ver o tutorial em vídeo

@@ -143,6 +143,18 @@ class Store {
     return name;
   }
 
+  saveMediaAs(name, buffer) {
+    const n = path.basename(String(name || '')).replace(/[^\w.-]/g, '');
+    if (!n) throw new Error('Nome non valido');
+    fs.writeFileSync(path.join(this.mediaDir, n), buffer);
+    return n;
+  }
+
+  mediaExists(name) {
+    const n = path.basename(String(name || '')).replace(/[^\w.-]/g, '');
+    return !!n && fs.existsSync(path.join(this.mediaDir, n));
+  }
+
   deleteMedia(name) {
     const f = path.join(this.mediaDir, path.basename(name));
     if (fs.existsSync(f)) fs.unlinkSync(f);

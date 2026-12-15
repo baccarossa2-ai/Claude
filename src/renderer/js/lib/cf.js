@@ -14,11 +14,11 @@ const strip = s => String(s || '').toUpperCase().normalize('NFD').replace(/[Ì€-Í
 const cons = s => strip(s).replace(/[AEIOU]/g, '');
 const vow = s => strip(s).replace(/[^AEIOU]/g, '');
 
-function codeSurname(s) {
+export function codeSurname(s) {
   return (cons(s) + vow(s) + 'XXX').slice(0, 3);
 }
 
-function codeName(s) {
+export function codeName(s) {
   const c = cons(s);
   if (c.length >= 4) return c[0] + c[2] + c[3];
   return (c + vow(s) + 'XXX').slice(0, 3);

@@ -5,22 +5,24 @@ import { icon, el, $, $$, on, modal, popMenu, ripple, toast, avatar } from './li
 import { parseHash, go } from './lib/router.js';
 import { esc, daysUntil, fullName, normalize, euro, date, age, todayISO } from './lib/format.js';
 import { startChat, onChat, unreadCount, chatState } from './lib/chatstate.js';
+import * as cloud from './lib/cloud.js';
 
 // barra in basso del telefono
 const TABS = [
   { path: '/dashboard', label: 'Home', icon: 'layout-dashboard' },
+  { path: '/iscrizioni', label: 'Iscrizioni', icon: 'clipboard-pen', match: /^\/iscrizioni/ },
   { path: '/atleti', label: 'Atleti', icon: 'users', match: /^\/atleti/ },
   { path: '/ricevute', label: 'Ricevute', icon: 'receipt-text', match: /^\/ricevute/ },
-  { path: '/cassa', label: 'Chiusura cassa', icon: 'calculator' },
-  { path: '/scadenzario', label: 'Scadenze', icon: 'calendar-clock', badge: 'scadenze-m' },
   { label: 'Altro', icon: 'layout-grid' },
 ];
 
 const NAV = [
   { group: 'Gestione' },
   { path: '/dashboard', label: 'Panoramica', icon: 'layout-dashboard' },
+  { path: '/iscrizioni', label: 'Iscrizioni', icon: 'clipboard-pen', match: /^\/iscrizioni/ },
   { path: '/atleti', label: 'Anagrafiche', icon: 'users', match: /^\/atleti/ },
   { path: '/ricevute', label: 'Ricevute', icon: 'receipt-text', match: /^\/ricevute/ },
+  { path: '/cassa', label: 'Chiusura cassa', icon: 'calculator' },
   { path: '/scadenzario', label: 'Scadenzario', icon: 'calendar-clock', badge: 'scadenze' },
   { group: 'Società' },
   { path: '/societa', label: 'Dati società', icon: 'building-2' },
@@ -67,6 +69,8 @@ function renderShell() {
         <div class="m-title m-only" id="mTitle"><img src="assets/logo.svg" alt=""><span>Athlos</span></div>
         <button class="search-trigger" id="searchBtn">${icon('search', 17)}<span>Cerca atleti, ricevute, azioni…</span><kbd>Ctrl K</kbd></button>
         <div class="spacer"></div>
+        <button class="sede-chip" id="sedeBtn" data-tip="Cambia sede" data-tip-pos="bottom">${icon('map-pin', 16)}<span></span></button>
+        <button class="top-btn cloud-btn" id="cloudBtn" data-tip="Account e sincronizzazione" data-tip-pos="bottom">${icon('cloud', 18)}</button>
         <button class="btn primary sm" id="newBtn">${icon('plus', 16)}<span>Nuovo</span></button>
         <button class="top-btn" id="bellBtn" data-tip="Avvisi" data-tip-pos="bottom">${icon('bell', 18)}</button>
         <button class="top-btn" id="themeBtn" data-tip="Tema chiaro/scuro" data-tip-pos="bottom">${icon('moon', 18)}</button>
@@ -97,6 +101,11 @@ function renderShell() {
   $('.sidebar').addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
   $('.sidebar').addEventListener('touchend', e => { if (x0 !== null && x0 - e.changedTouches[0].clientX > 60) drawer(false); x0 = null; }, { passive: true });
   $('#searchBtn').onclick = openPalette;
+  $('#sedeBtn').onclick = changeSede;
+  $('#cloudBtn').onclick = e => cloudMenu(e.currentTarget);
+  renderSedeChip();
+  cloud.onStatus(renderCloudBtn);
+  db.on('remote', () => { renderSedeChip(); refreshAfterRemote(); });
   $('#newBtn').onclick = e => newMenu(e.currentTarget);
   $('#bellBtn').onclick = e => alertsMenu(e.currentTarget);
   $('#themeBtn').onclick = async () => {
@@ -111,8 +120,83 @@ function renderShell() {
 
   db.on('company', renderClubCard);
   db.on('clients', updateBadges);
-  db.on('*', () => { renderClubCard(); updateBadges(); });
+  db.on('*', () => { renderClubCard(); updateBadges(); renderSedeChip(); });
   onChat(() => updateBadges());
+}
+
+// ------------------------------------------------------------------ sede e cloud
+function renderSedeChip() {
+  const b = $('#sedeBtn');
+  if (!b) return;
+  const s = db.currentSede();
+  b.classList.toggle('hidden', !db.sedi().length);
+  b.querySelector('span').textContent = s ? s.nome : 'Scegli sede';
+}
+
+async function changeSede() {
+  const { runSitePicker } = await import('./views/sites.js');
+  await runSitePicker({ closable: true });
+  renderSedeChip();
+  route();
+}
+
+// dati arrivati da un altro dispositivo: ridisegna la schermata se non si sta scrivendo
+let remoteTimer = null;
+function refreshAfterRemote() {
+  clearTimeout(remoteTimer);
+  remoteTimer = setTimeout(() => {
+    const a = document.activeElement;
+    const typing = a && (a.matches('input, textarea, select, [contenteditable="true"]')) && a.closest('#view');
+    const editing = /\/(nuovo|nuova|modifica)$|^\/iscrizioni\/./.test(parseHash().path);
+    if (typing || editing || document.querySelector('.modal-back, .palette')) return;
+    const v = $('#view');
+    const top = v ? v.scrollTop : 0;
+    route().then(() => { if (v) v.scrollTop = top; });
+  }, 400);
+}
+
+function renderCloudBtn(st) {
+  const b = $('#cloudBtn');
+  if (!b) return;
+  const ic = { off: 'cloud-off', ok: 'cloud-check', syncing: 'refresh-cw', offline: 'cloud-off', error: 'cloud-off', expired: 'cloud-off' }[st.status] || 'cloud';
+  b.innerHTML = icon(ic, 18) + (st.status === 'offline' || st.status === 'error' || st.status === 'expired' ? '<i class="dot"></i>' : '');
+  b.dataset.status = st.status;
+}
+
+function cloudMenu(anchor) {
+  const acc = cloud.account();
+  const st = cloud.status();
+  if (!acc || !acc.token) {
+    popMenu(anchor, [
+      { header: 'Account della palestra' },
+      { label: 'Questo dispositivo lavora senza account (solo dati locali)', icon: 'cloud-off', disabled: true },
+      { label: 'Accedi o registra la palestra', icon: 'log-in', fn: () => signOutAndRestart(false) },
+    ]);
+    return;
+  }
+  const label = { ok: 'Tutto sincronizzato', syncing: 'Sincronizzazione in corso…', offline: 'Senza internet: le modifiche partiranno appena torna la connessione', error: 'Errore di sincronizzazione', expired: 'Sessione scaduta: accedi di nuovo', off: 'Sincronizzazione ferma' }[st.status] || '';
+  popMenu(anchor, [
+    { header: acc.name || 'Account della palestra' },
+    { label: acc.email, icon: 'mail', disabled: true },
+    { label: label + (st.lastSync ? ` · ${new Date(st.lastSync).toLocaleTimeString().slice(0, 5)}` : ''), icon: st.status === 'ok' ? 'cloud-check' : 'cloud-off', disabled: true },
+    '-',
+    { label: 'Sincronizza ora', icon: 'refresh-cw', fn: async () => { await cloud.syncNow(); const s2 = cloud.status(); toast(s2.status === 'ok' ? 'Dati sincronizzati' : s2.error, { type: s2.status === 'ok' ? 'success' : 'error' }); } },
+    { label: 'Esci dall\'account su questo dispositivo', icon: 'log-out', danger: true, fn: () => signOutAndRestart(true) },
+  ]);
+}
+
+async function signOutAndRestart(ask) {
+  if (ask) {
+    const { confirmDialog } = await import('./lib/ui.js');
+    const ok = await confirmDialog('Questo dispositivo smetterà di ricevere e inviare i dati della palestra finché non accedi di nuovo. I dati già presenti restano sul dispositivo.', { title: 'Uscire dall\'account?', okLabel: 'Esci', danger: true, icon: 'log-out' });
+    if (!ok) return;
+    await cloud.syncNow();
+  }
+  await cloud.signOut();
+  db.settings.cloud = null;
+  db.settings.offlineMode = false;
+  await db.saveLocal('settings');
+  await window.athlos.system.relaunch();
 }
 
 function updateThemeIcon() {
@@ -192,6 +276,7 @@ function birthdaysToday() {
 function newMenu(anchor) {
   popMenu(anchor, [
     { header: 'Crea' },
+    { label: 'Nuova iscrizione (lettore documento)', icon: 'scan-barcode', hint: 'Ctrl I', fn: () => go('/iscrizioni/nuova') },
     { label: 'Nuovo atleta / cliente', icon: 'user-plus', hint: 'Ctrl N', fn: () => go('/atleti/nuovo') },
     { label: 'Ricevuta generale', icon: 'receipt-text', hint: 'Ctrl R', fn: () => go('/ricevute/nuova?tipo=generale') },
     { label: 'Ricevuta commerciale', icon: 'receipt', fn: () => go('/ricevute/nuova?tipo=commerciale') },
@@ -260,6 +345,9 @@ async function route() {
 
 // ------------------------------------------------------------------ palette comandi
 const ACTIONS = [
+  { label: 'Nuova iscrizione', icon: 'scan-barcode', keys: 'iscrizione modulo nuovo lettore codice barre documento carta identità tessera', fn: () => go('/iscrizioni/nuova') },
+  { label: 'Elenco iscrizioni e pagamenti', icon: 'clipboard-pen', keys: 'iscrizioni pagamenti debiti quote corsi', fn: () => go('/iscrizioni') },
+  { label: 'Cambia sede', icon: 'map-pin', keys: 'sede sedi palestra cambia', fn: () => changeSede() },
   { label: 'Nuovo atleta / cliente', icon: 'user-plus', keys: 'nuovo atleta cliente anagrafica aggiungi', fn: () => go('/atleti/nuovo') },
   { label: 'Nuova ricevuta generale', icon: 'receipt-text', keys: 'ricevuta generale pagamento quota', fn: () => go('/ricevute/nuova?tipo=generale') },
   { label: 'Nuova ricevuta commerciale', icon: 'receipt', keys: 'ricevuta commerciale vendita', fn: () => go('/ricevute/nuova?tipo=commerciale') },
@@ -402,6 +490,7 @@ function shortcuts() {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
     if (mod && e.key.toLowerCase() === 'n' && !e.shiftKey) { e.preventDefault(); go('/atleti/nuovo'); }
+    if (mod && e.key.toLowerCase() === 'i' && !e.shiftKey) { e.preventDefault(); go('/iscrizioni/nuova'); }
     if (mod && e.key.toLowerCase() === 'r' && !e.shiftKey) { e.preventDefault(); go('/ricevute/nuova?tipo=generale'); }
     if (mod && e.key === ',') { e.preventDefault(); go('/impostazioni'); }
   });
@@ -419,11 +508,29 @@ async function boot() {
   setTimeout(async () => {
     const splash = $('#splash');
     if (db.settings.pin && db.settings.lockOnStart) await lockScreen();
-    if (!db.settings.region || !db.settings.region.country) { splash.classList.add('out'); await ensureRegion(); }
+    let keepData = false;
+    // 1) Sign in / Register (in inglese: la lingua non è ancora scelta)
+    if (!(db.settings.cloud && db.settings.cloud.token) && !db.settings.offlineMode) {
+      splash.classList.add('out');
+      keepData = await accountStep();
+    }
+    // 2) paese e lingua
+    if (!db.settings.region || !db.settings.region.country) {
+      splash.classList.add('out');
+      await ensureRegion({ country: keepData ? db.settings.country : '', keepData });
+    }
+    // 3) prima configurazione della società (solo per una palestra nuova)
     if (!db.settings.onboardingDone) {
       const { runOnboarding } = await import('./views/onboarding.js');
       splash.classList.add('out');
       await runOnboarding();
+    }
+    if (db.settings.region && !db.settings.country) { db.settings.country = db.settings.region.country; await db.save('settings'); }
+    // 4) sedi: la schermata iniziale di ogni avvio
+    {
+      const { runSitePicker } = await import('./views/sites.js');
+      splash.classList.add('out');
+      await runSitePicker();
     }
     renderShell();
     shortcuts();
@@ -435,9 +542,61 @@ async function boot() {
     splash.classList.add('out');
     setTimeout(() => splash.remove(), 700);
     startupNotifications();
+    cloud.start().catch(err => console.warn('Cloud non avviato:', err));
     startChat().then(updateBadges).catch(err => console.warn('Chat non avviata:', err));
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (db.settings.theme === 'auto') applyTheme().then(updateThemeIcon); });
   }, wait);
+}
+
+// Sign in / Register. Restituisce true se i dati arrivano dal cloud (accesso a una palestra esistente).
+async function accountStep() {
+  const { runAccountGate } = await import('./views/account.js');
+  const hasLocalData = db.clients.length > 0 || db.receipts.length > 0;
+  for (;;) {
+    const res = await runAccountGate({ hasLocalData });
+    if (res.mode === 'offline') {
+      db.settings.offlineMode = true;
+      await db.saveLocal('settings');
+      return false;
+    }
+    if (res.mode === 'register') {
+      db.settings.cloud = res.account;
+      if (!db.company.denominazione && db.company.tipoSoggetto !== 'persona') db.company.denominazione = res.account.name;
+      await db.saveLocal('company');
+      await db.saveLocal('settings');
+      cloud.resetShadow();   // tutto ciò che c'è qui verrà caricato nel nuovo account
+      return false;
+    }
+    // accesso: i dati della palestra sostituiscono quelli del dispositivo
+    const veil = downloadVeil();
+    try {
+      if (hasLocalData) await window.athlos.backup.now();
+      const keepRegion = db.settings.region;
+      db.settings.cloud = res.account;
+      for (const k of ['clients', 'receipts', 'reminders', 'templates', 'activity']) db.all[k] = [];
+      db.all.closures = {};
+      const defaults = db.disciplines;
+      db.all.disciplines = [];
+      await cloud.firstDownload(p => veil.set(p));
+      if (!db.disciplines.length) db.all.disciplines = defaults;
+      const co = db.company;
+      db.settings.onboardingDone = !!(co.denominazione || co.cognome || db.clients.length || db.sedi().length);
+      db.settings.region = keepRegion && keepRegion.country === db.settings.country ? keepRegion : null;
+      for (const k of ['company', 'disciplines', 'clients', 'receipts', 'reminders', 'templates', 'activity', 'closures', 'settings']) await db.saveLocal(k);
+      veil.done();
+      return true;
+    } catch (err) {
+      veil.done();
+      db.settings.cloud = null;
+      toast('Download failed: ' + cloud.errorText(err), { type: 'error', duration: 7000 });
+    }
+  }
+}
+
+function downloadVeil() {
+  const node = el(`<div class="rgn acc-veil" data-no-tr><div class="rgn-bg"></div><div class="acc-veil-box"><img src="assets/logo.svg" alt=""><h2>Downloading your club data…</h2><div class="splash-bar"><i></i></div><p>Athletes, receipts, courses and settings are being copied to this device.</p></div></div>`);
+  document.body.appendChild(node);
+  return { set() {}, done() { node.classList.add('out'); setTimeout(() => node.remove(), 500); } };
 }
 
 window.addEventListener('error', e => toast('Errore: ' + (e.message || 'imprevisto'), { type: 'error' }));

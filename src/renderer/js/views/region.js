@@ -32,10 +32,12 @@ function sample(r) {
   }
 }
 
-export function runRegionSetup() {
+export function runRegionSetup({ country } = {}) {
   return new Promise(resolve => {
     const guess = guessCountry();
-    const st = { step: 0, country: guess, language: '' };
+    // con un account esistente il paese è quello della società: si sceglie solo la lingua
+    const fixed = !!(country && (COUNTRIES.some(c => c.code === country) || country === 'OT'));
+    const st = { step: fixed ? 1 : 0, country: fixed ? country : guess, language: '' };
     const root = document.createElement('div');
     root.className = 'rgn';
     root.setAttribute('data-no-tr', '');
@@ -45,7 +47,7 @@ export function runRegionSetup() {
 
     const draw = () => {
       const steps = ['Country', 'Language', 'Confirm'];
-      const head = `<div class="rgn-top"><img src="assets/logo.svg" alt=""><b>Athlos</b><div class="rgn-steps">${steps.map((s, i) => `<span class="${i === st.step ? 'on' : i < st.step ? 'done' : ''}"><i>${i < st.step ? icon('check', 12) : i + 1}</i>${s}</span>`).join('')}</div></div>`;
+      const head = `<div class="rgn-top"><img src="assets/logo.svg" alt=""><b>Athlos</b><div class="rgn-steps">${steps.map((s, i) => (fixed && i === 0 ? '' : `<span class="${i === st.step ? 'on' : i < st.step ? 'done' : ''}"><i>${i < st.step ? icon('check', 12) : fixed ? i : i + 1}</i>${s}</span>`)).join('')}</div></div>`;
       let body = '';
       if (st.step === 0) {
         const pop = POPULAR.map(code => COUNTRIES.find(c => c.code === code)).filter(Boolean);
@@ -75,7 +77,7 @@ export function runRegionSetup() {
             try { en = new Intl.DisplayNames(['en'], { type: 'language' }).of(l.code); } catch { /* nome inglese non disponibile */ }
             return `<button class="rgn-l ${st.language === l.code ? 'on' : ''}" data-l="${l.code}"><b>${esc(l.name)}</b><small>${esc(en)}${l.code === suggested ? ' · suggested' : ''}</small>${st.language === l.code ? `<span class="rgn-tick">${icon('check', 16)}</span>` : ''}</button>`;
           }).join('')}</div>
-          <div class="rgn-foot"><button class="btn ghost lg" id="back">${icon('arrow-left', 18)}Back</button><button class="btn primary lg" id="next">Continue${icon('arrow-right', 18)}</button></div>
+          <div class="rgn-foot">${fixed ? '' : `<button class="btn ghost lg" id="back">${icon('arrow-left', 18)}Back</button>`}<button class="btn primary lg" id="next">Continue${icon('arrow-right', 18)}</button></div>
         </div>`;
       } else {
         const r = regionFor(st.country, st.language);
@@ -173,15 +175,16 @@ export async function localizeDefaults(r) {
 }
 
 // all'avvio: chiede paese e lingua la prima volta, poi applica formati e traduzione
-export async function ensureRegion() {
+export async function ensureRegion({ country, keepData = false } = {}) {
   if (db.settings.region && db.settings.region.country) {
     await applyRegion(db.settings.region);
     return false;
   }
-  const r = await runRegionSetup();
+  const r = await runRegionSetup({ country });
   db.settings.region = r;
+  if (!db.settings.country) db.settings.country = r.country;
   await applyRegion(r);
-  await localizeDefaults(r);
+  if (!keepData) await localizeDefaults(r);
   await db.save('settings');
   return true;
 }

@@ -10,7 +10,7 @@ import { createDemoData } from '../data/demo.js';
 export const SLIDES = [
   {
     img: 'palestra', chip: 'Benvenuto', title: 'La tua società, <em>tutta in un\'unica app</em>.',
-    text: 'Athlos riunisce anagrafiche, ricevute, certificati medici, stampa, grafica, video e comunicazione. Funziona sul tuo PC, anche senza internet, e i dati restano tuoi.',
+    text: 'Athlos riunisce anagrafiche, ricevute, certificati medici, stampa, grafica, video e comunicazione. Un solo account per tutta la palestra: computer e telefoni di segreteria, istruttori e titolare lavorano sugli stessi dati, sempre aggiornati.',
     features: [
       ['users', 'Anagrafiche complete', 'Atleti, genitori, residenza, codice fiscale calcolato in automatico.'],
       ['receipt-text', 'Ricevute numerate', 'Generali e commerciali, numerazione separata che riparte ogni 1° gennaio.'],

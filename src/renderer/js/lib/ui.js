@@ -1,5 +1,8 @@
 // Componenti di interfaccia: icone, notifiche a comparsa, finestre modali, menu, animazioni.
-import { ICONS } from './icons.js';
+import { ICONS as BASE_ICONS } from './icons.js';
+import { EXTRA_ICONS } from './icons-extra.js';
+
+const ICONS = { ...BASE_ICONS, ...EXTRA_ICONS };
 import { esc, initials, colorFor, num } from './format.js';
 
 export function icon(name, size = 18, extra = '') {

@@ -8,6 +8,8 @@ import { sendReminder, sendBirthday } from './dashboard.js';
 import { receiptHTML, monthLabel, companyName } from '../print/receipt.js';
 import { printDocument, docShell } from '../print/documents.js';
 import { mediaToDataUrl } from '../lib/ui.js';
+import { paymentStatus, courseLabel, dueMonths } from '../lib/payments.js';
+import { shareEnrollment } from './iscrizione.js';
 
 export default {
   title: 'Scheda atleta',
@@ -29,6 +31,7 @@ export default {
           <div class="chips" style="margin-top:10px">${discChips(c, 6)} ${certBadge(c)}</div>
         </div>
         <div class="ah-actions">
+          <button class="btn" data-go="/iscrizioni/${c.id}">${icon('clipboard-pen', 16)}Modulo di iscrizione</button>
           <button class="btn" data-go="/atleti/${c.id}/modifica">${icon('pencil', 16)}Modifica</button>
           ${phone ? `<button class="btn whatsapp" id="waBtn">${icon('brand-whatsapp', 16)}WhatsApp</button>` : ''}
           <button class="btn primary" id="recBtn">${icon('receipt-text', 16)}Nuova ricevuta${icon('chevron-down', 14)}</button>
@@ -37,6 +40,7 @@ export default {
       </div>
       <div class="tabs" id="tabs">
         <button class="tab" data-tab="panoramica">${icon('user', 16)}Panoramica</button>
+        <button class="tab" data-tab="pagamenti">${icon('wallet', 16)}Pagamenti${(() => { const p = paymentStatus(c); return p.regular ? '' : ' <span class="count danger">!</span>'; })()}</button>
         <button class="tab" data-tab="ricevute">${icon('receipt-text', 16)}Ricevute <span class="count">${recs.length}</span></button>
         <button class="tab" data-tab="tessera">${icon('id-card', 16)}Tessera</button>
         <button class="tab" data-tab="storico">${icon('history', 16)}Storico</button>
@@ -48,6 +52,7 @@ export default {
       const body = $('#tabBody', root);
       if (tab === 'panoramica') body.innerHTML = overview(c, recs);
       if (tab === 'ricevute') body.innerHTML = receiptsTab(c, recs);
+      if (tab === 'pagamenti') body.innerHTML = paymentsTab(c);
       if (tab === 'storico') body.innerHTML = historyTab(c);
       if (tab === 'tessera') {
         body.innerHTML = `<div class="card pad"><div class="row" style="gap:30px;align-items:flex-start;flex-wrap:wrap">
@@ -74,6 +79,8 @@ export default {
     });
     on(root, 'click', '[data-month]', (e, t) => go(`/ricevute/nuova?cliente=${c.id}&tipo=generale&mese=${t.dataset.month}`));
     on(root, 'click', '[data-remind]', () => sendReminder(c));
+    on(root, 'click', '[data-iscr]', () => go(`/ricevute/nuova?cliente=${c.id}&tipo=generale&iscrizione=1`));
+    on(root, 'click', '[data-open-rec]', (e, t) => { if (t.dataset.openRec) go(`/ricevute?apri=${t.dataset.openRec}`); });
     on(root, 'click', '[data-call]', (e, t) => window.athlos.system.open(`tel:${t.dataset.call}`));
     on(root, 'click', '[data-mail]', (e, t) => window.athlos.system.open(`mailto:${t.dataset.mail}`));
     on(root, 'click', '[data-copy]', (e, t) => { window.athlos.system.copy(t.dataset.copy); toast('Copiato negli appunti'); });
@@ -84,6 +91,10 @@ export default {
       { label: 'Ricevuta commerciale', icon: 'receipt', fn: () => go(`/ricevute/nuova?cliente=${c.id}&tipo=commerciale`) },
     ]);
     $('#moreBtn', root).onclick = e => popMenu(e.currentTarget, [
+      { label: 'Stampa modulo di iscrizione', icon: 'printer', fn: () => shareEnrollment(c, 'print') },
+      { label: 'Invia iscrizione su WhatsApp', icon: 'brand-whatsapp', fn: () => shareEnrollment(c, 'wa') },
+      { label: 'Invia iscrizione per email', icon: 'mail', fn: () => shareEnrollment(c, 'mail') },
+      '-',
       { label: 'Promemoria certificato (WhatsApp)', icon: 'bell-ring', fn: () => sendReminder(c) },
       { label: 'Manda gli auguri di compleanno', icon: 'cake', fn: () => sendBirthday(c) },
       { label: 'Scrivi un messaggio social', icon: 'megaphone', fn: () => go(`/comunica?destinatari=${c.id}`) },
@@ -95,6 +106,51 @@ export default {
     await renderTab();
   },
 };
+
+// Panoramica dei pagamenti: quote dovute dal mese di inizio, mesi pagati e da pagare, iscrizione
+function paymentsTab(c) {
+  const p = paymentStatus(c);
+  const isc = c.iscrizione;
+  if (!p.enrolled) {
+    return `<div class="card pad"><div class="empty" style="padding:24px"><div class="empty-art">${icon('clipboard-pen', 34)}</div><h3>Nessun corso assegnato</h3>
+      <p>Apri il modulo di iscrizione per scegliere il corso: quota mensile e quota di iscrizione verranno calcolate da sole.</p>
+      <button class="btn primary" data-go="/iscrizioni/${c.id}">${icon('clipboard-pen', 16)}Modulo di iscrizione</button></div>
+      ${p.recs.length ? `<p class="small muted">Pagato finora: <b>${euro(p.paidTotal)}</b> in ${p.recs.length} ricevute.</p>` : ''}</div>`;
+  }
+  // mesi dall'inizio a 3 mesi da oggi
+  const until = new Date(); until.setMonth(until.getMonth() + 3);
+  const months = dueMonths(isc.dataInizio, until.toISOString().slice(0, 10));
+  const nowKey = todayISO().slice(0, 7);
+  const paid = new Set(p.paidMonths);
+  const recByMonth = new Map();
+  for (const r of p.recs) for (const m of r.mesi || []) if (!recByMonth.has(m)) recByMonth.set(m, r);
+  const iscRec = p.recs.find(r => (r.righe || []).some(l => (l.categoria || '') === 'iscrizione' || /iscriz/i.test(l.descrizione || '')));
+  return `<div class="pay-overview">
+    <div class="pay-hero ${p.regular ? 'ok' : 'ko'}">
+      <div class="pay-hero-main">${icon(p.regular ? 'circle-check' : 'circle-alert', 30)}<div><small>Situazione pagamenti</small><b>${p.regular ? 'In regola' : `Deve ancora ${euro(p.debt)}`}</b>
+        <span>${esc(courseLabel(isc))} · ${euro(isc.quotaMensile)} al mese · dal ${date(isc.dataInizio)}</span></div></div>
+      <div class="pay-hero-nums">
+        <div><small>Pagato in totale</small><b>${euro(p.paidTotal)}</b></div>
+        <div><small>Mesi da pagare</small><b>${p.unpaidMonths.length}</b></div>
+        <div><small>Iscrizione</small><b>${p.iscrizionePagata ? 'Pagata' : euro(isc.quotaIscrizione)}</b></div>
+      </div>
+      ${p.regular ? '' : `<button class="btn primary" data-month="${p.unpaidMonths[0] || nowKey}">${icon('receipt-text', 16)}Incassa ora</button>`}
+    </div>
+    <div class="card pad mt"><div class="card-head" style="padding:0 0 12px"><div><h3>Quote mensili</h3><p>Verde = pagato · rosso = da pagare · grigio = mesi futuri. Clicca un mese da pagare per emettere la ricevuta.</p></div></div>
+      <div class="pay-months">${months.map(k => {
+        const r = recByMonth.get(k);
+        const cls = paid.has(k) ? 'paid' : k > nowKey ? 'future' : 'due';
+        return `<button class="pm ${cls}" ${cls !== 'paid' ? `data-month="${k}"` : `data-open-rec="${r ? r.id : ''}"`}><b>${esc(monthLabel(k))}</b><small>${cls === 'paid' ? (r ? `Ric. n. ${r.numero}/${r.anno}` : 'Pagato') : cls === 'due' ? `Da pagare ${euro(isc.quotaMensile)}` : euro(isc.quotaMensile)}</small></button>`;
+      }).join('')}</div>
+      <div class="sep"></div>
+      <div class="row between wrap"><div><b>Quota di iscrizione</b> · ${euro(isc.quotaIscrizione)}</div>
+        ${p.iscrizionePagata ? `<span class="badge ok">${icon('circle-check', 12)}Pagata${iscRec ? ` · ric. n. ${iscRec.numero}/${iscRec.anno} del ${date(iscRec.data)}` : ''}</span>` : `<button class="btn sm" data-iscr>${icon('receipt-text', 14)}Incassa iscrizione</button>`}</div>
+    </div>
+    <div class="card pad mt"><h3>Tutti i pagamenti</h3>
+      ${p.recs.length ? `<div class="pay-list">${p.recs.map(r => `<div class="pay-li"><span>${date(r.data)}</span><b>${esc(r.tipo === 'commerciale' ? 'Commerciale' : 'Generale')} n. ${r.numero}/${r.anno}</b><span class="grow small muted">${esc((r.righe || []).map(l => l.descrizione).join(', '))}</span><span class="badge">${esc(r.metodo || '')}</span><b>${euro(r.totale)}</b><button class="btn icon sm ghost" data-print="${r.id}" aria-label="Stampa">${icon('printer', 15)}</button></div>`).join('')}</div>` : '<p class="muted small">Nessun pagamento registrato.</p>'}
+    </div>
+  </div>`;
+}
 
 function overview(c, recs) {
   const a = age(c.dataNascita);

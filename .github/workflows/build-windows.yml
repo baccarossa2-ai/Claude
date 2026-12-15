@@ -10,6 +10,10 @@ on:
         description: 'Pubblica una release con gli EXE (tag v + versione di package.json)'
         type: boolean
         default: false
+      gofile:
+        description: 'Carica anche gli EXE su GoFile (i link compaiono come avvisi della build)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -42,6 +46,28 @@ jobs:
           name: Athlos-Suite-Windows
           path: dist/*.exe
           retention-days: 30
+
+      - name: Carica su GoFile (avvio manuale con "gofile")
+        if: inputs.gofile
+        shell: bash
+        run: |
+          token=""; folder=""
+          jq_() { node -p "const r=JSON.parse(require('fs').readFileSync(0,'utf8')); r.status==='ok' ? (r.data.$1 || '') : ''"; }
+          for f in dist/*.exe; do
+            res=""
+            if [ -n "$folder" ]; then
+              res=$(curl -sS --retry 3 -H "Authorization: Bearer $token" -F "folderId=$folder" -F "file=@$f" https://upload.gofile.io/uploadfile || true)
+            fi
+            page=$(echo "${res:-{}}" | jq_ downloadPage 2>/dev/null || true)
+            if [ -z "$page" ] || [ "$page" = "undefined" ]; then
+              res=$(curl -sS --retry 3 -F "file=@$f" https://upload.gofile.io/uploadfile)
+              page=$(echo "$res" | jq_ downloadPage)
+              [ -n "$page" ] || { echo "$res"; exit 1; }
+              folder=$(echo "$res" | jq_ parentFolder); token=$(echo "$res" | jq_ guestToken)
+              echo "::add-mask::$token"
+            fi
+            echo "::notice title=GoFile $(basename "$f")::$page"
+          done
 
       - name: Versione
         id: ver

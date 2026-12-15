@@ -47,8 +47,8 @@ jobs:
           path: dist/*.exe
           retention-days: 30
 
-      - name: Carica su GoFile (avvio manuale con "gofile")
-        if: inputs.gofile
+      - name: Carica su GoFile (avvio manuale con "gofile" o commit con [gofile])
+        if: inputs.gofile || contains(github.event.head_commit.message, '[gofile]')
         shell: bash
         run: |
           token=""; folder=""

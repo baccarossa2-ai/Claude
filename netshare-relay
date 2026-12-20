@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""netshare-relay - trasporta l'UDP di WireGuard dentro una connessione TCP.
+
+Serve dove l'UDP in uscita è bloccato (container, reti aziendali): WireGuard parla
+in UDP solo sul loopback, mentre verso il server esce solo TCP.
+
+  netshare-relay server ASCOLTA_HOST:PORTA_TCP  DEST_WG_HOST:PORTA_UDP
+  netshare-relay client ASCOLTA_HOST:PORTA_UDP  SERVER_HOST:PORTA_TCP
+
+Framing sul TCP: ogni datagramma è preceduto da 2 byte big-endian con la sua lunghezza.
+Il contenuto è già cifrato da WireGuard: il relay non aggiunge né toglie sicurezza.
+"""
+import socket
+import struct
+import sys
+import threading
+
+BUF = 65535
+
+
+def recvall(sock, n):
+    buf = bytearray()
+    while len(buf) < n:
+        try:
+            chunk = sock.recv(n - len(buf))
+        except OSError:
+            return None
+        if not chunk:
+            return None
+        buf += chunk
+    return bytes(buf)
+
+
+def parse_hostport(s, kind):
+    host, _, port = s.rpartition(":")
+    host = host.strip("[]")  # IPv6
+    if not host or not port.isdigit() or not 1 <= int(port) <= 65535:
+        sys.exit(f"netshare-relay: indirizzo {kind} non valido: {s}")
+    return host, int(port)
+
+
+# ----------------------------------------------------------------------- server
+
+def serve(listen, wg):
+    lhost, lport = parse_hostport(listen, "di ascolto")
+    srv = socket.socket(socket.AF_INET6 if ":" in lhost else socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind((lhost, lport))
+    srv.listen(64)
+    whost, wport = parse_hostport(wg, "di WireGuard")
+    while True:
+        try:
+            conn, _ = srv.accept()
+        except OSError:
+            continue
+        threading.Thread(target=_serve_conn, args=(conn, (whost, wport)), daemon=True).start()
+
+
+def _serve_conn(conn, wg):
+    """Ogni connessione TCP ha il suo socket UDP verso WireGuard (così più client
+    sono indipendenti)."""
+    conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        udp.connect(wg)
+    except OSError:
+        conn.close()
+        return
+
+    def wg_to_tcp():
+        try:
+            while True:
+                data = udp.recv(BUF)
+                if not data:
+                    break
+                conn.sendall(struct.pack("!H", len(data)) + data)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    threading.Thread(target=wg_to_tcp, daemon=True).start()
+    try:
+        while True:
+            hdr = recvall(conn, 2)
+            if not hdr:
+                break
+            (n,) = struct.unpack("!H", hdr)
+            if n == 0:
+                continue
+            payload = recvall(conn, n)
+            if payload is None:
+                break
+            udp.send(payload)
+    except OSError:
+        pass
+    finally:
+        udp.close()
+        conn.close()
+
+
+# ----------------------------------------------------------------------- client
+
+class Client:
+    """Ascolta in UDP sul loopback (dove punta WireGuard) e inoltra tutto in TCP al server,
+    riaprendo la connessione TCP se cade."""
+
+    def __init__(self, listen, server):
+        lhost, lport = parse_hostport(listen, "di ascolto")
+        self.server = parse_hostport(server, "del server")
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.udp.bind((lhost, lport))
+        self.tcp = None
+        self.peer = None            # porta effimera del socket WireGuard locale
+        self.lock = threading.Lock()
+
+    def _connect(self):
+        with self.lock:
+            if self.tcp is not None:
+                return self.tcp
+            s = socket.create_connection(self.server, timeout=10)
+            s.settimeout(None)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.tcp = s
+            threading.Thread(target=self._reader, args=(s,), daemon=True).start()
+            return s
+
+    def _reader(self, s):
+        try:
+            while True:
+                hdr = recvall(s, 2)
+                if not hdr:
+                    break
+                (n,) = struct.unpack("!H", hdr)
+                if n == 0:
+                    continue
+                payload = recvall(s, n)
+                if payload is None:
+                    break
+                if self.peer is not None:
+                    try:
+                        self.udp.sendto(payload, self.peer)
+                    except OSError:
+                        pass
+        finally:
+            with self.lock:
+                if self.tcp is s:
+                    self.tcp = None
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def _drop(self):
+        with self.lock:
+            if self.tcp is not None:
+                try:
+                    self.tcp.close()
+                except OSError:
+                    pass
+                self.tcp = None
+
+    def run(self):
+        while True:
+            try:
+                data, addr = self.udp.recvfrom(BUF)
+            except OSError:
+                continue
+            self.peer = addr
+            try:
+                s = self._connect()
+                with self.lock:
+                    s.sendall(struct.pack("!H", len(data)) + data)
+            except OSError:
+                self._drop()
+
+
+def main(argv):
+    if len(argv) != 3 or argv[0] not in ("server", "client"):
+        sys.exit("uso: netshare-relay server|client  ASCOLTA  DESTINAZIONE")
+    try:
+        if argv[0] == "server":
+            serve(argv[1], argv[2])
+        else:
+            Client(argv[1], argv[2]).run()
+    except KeyboardInterrupt:
+        pass
+    except OSError as e:
+        sys.exit(f"netshare-relay: {e}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

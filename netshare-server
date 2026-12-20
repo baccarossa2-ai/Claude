@@ -1,28 +1,31 @@
 #!/usr/bin/env bash
-# netshare-server: lato SERVER di netshare (WireGuard, porta UDP). Va eseguito come root.
-#   init                 crea chiavi e configurazione (una volta, lo fa l'installer)
-#   add-peer NOME CHIAVE registra un PC client, stampa "CHIAVE_SERVER PORTA IP_CLIENT"
-#   up NOME              accende il server (se è spento) per quel client
-#   down NOME            il client ha finito; spegne il server se non lo usa nessun altro
+# netshare-server: lato SERVER di netshare. Va eseguito come root.
+# WireGuard ascolta in UDP sul loopback; un relay espone il tunnel su TCP (per i client
+# che non possono mandare UDP in uscita). I client possono usare UDP diretto o il relay TCP.
+#   init [UDP] [TCP]     crea chiavi e configurazione
+#   add-peer NOME CHIAVE registra un PC client -> stampa "CHIAVE_SERVER UDP TCP IP_CLIENT"
+#   up NOME              accende il server (wg + relay) per quel client
+#   down NOME            il client ha finito; spegne se non lo usa nessun altro
 #   status | version
 set -euo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-VERSION=2.0.0
+VERSION=3.0.0
 IFACE=netshare
 DIR=/etc/netshare-server
 CONF=/etc/wireguard/$IFACE.conf
-RUN=/run/netshare-server/active
+RUN=/run/netshare-server
+RELAY=/usr/local/sbin/netshare-relay
 NET=10.66.0
-PORT_FILE=$DIR/port
 
 die() { echo "netshare-server: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "va eseguito come root"
 
 valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]]; }
 valid_key()  { [[ "$1" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$ ]]; }
-port() { cat "$PORT_FILE" 2>/dev/null || echo 51820; }
+udp_port() { cat "$DIR/udp_port" 2>/dev/null || echo 51820; }
+tcp_port() { cat "$DIR/tcp_port" 2>/dev/null || echo 443; }
 is_up() { ip link show "$IFACE" >/dev/null 2>&1; }
 
 write_conf() {
@@ -30,11 +33,13 @@ write_conf() {
   {
     echo "[Interface]"
     echo "Address = $NET.1/24"
-    echo "ListenPort = $(port)"
+    echo "ListenPort = $(udp_port)"
     echo "PrivateKey = $(cat "$DIR/server.key")"
     echo "MTU = 1420"
+    echo "PostUp = /usr/local/sbin/netshare-server _relay"
     echo "PostUp = /usr/local/sbin/netshare-server _fw add"
     echo "PostDown = /usr/local/sbin/netshare-server _fw del"
+    echo "PostDown = kill \$(cat $RUN/relay.pid 2>/dev/null) 2>/dev/null || true"
     for f in "$DIR"/peers/*; do
       [ -f "$f" ] || continue
       read -r pub ip < "$f"
@@ -45,18 +50,20 @@ write_conf() {
   if is_up; then wg syncconf "$IFACE" <(wg-quick strip "$IFACE"); fi
 }
 
-fw() {  # regole di rete: inoltro + NAT verso Internet + porta UDP aperta
+fw() {  # inoltro + NAT verso Internet + porte aperte (UDP per il diretto, TCP per il relay)
   local op=$1 ext
   ext=$(ip -4 route show default | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
   [ -n "$ext" ] || die "nessuna interfaccia di uscita trovata"
   if [ "$op" = add ]; then
     sysctl -q -w net.ipv4.ip_forward=1
-    iptables -I INPUT -p udp --dport "$(port)" -j ACCEPT
+    iptables -I INPUT -p udp --dport "$(udp_port)" -j ACCEPT
+    iptables -I INPUT -p tcp --dport "$(tcp_port)" -j ACCEPT
     iptables -I FORWARD -i "$IFACE" -j ACCEPT
     iptables -I FORWARD -o "$IFACE" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
     iptables -t nat -A POSTROUTING -s "$NET.0/24" -o "$ext" -j MASQUERADE
   else
-    iptables -D INPUT -p udp --dport "$(port)" -j ACCEPT 2>/dev/null || true
+    iptables -D INPUT -p udp --dport "$(udp_port)" -j ACCEPT 2>/dev/null || true
+    iptables -D INPUT -p tcp --dport "$(tcp_port)" -j ACCEPT 2>/dev/null || true
     iptables -D FORWARD -i "$IFACE" -j ACCEPT 2>/dev/null || true
     iptables -D FORWARD -o "$IFACE" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || true
     iptables -t nat -D POSTROUTING -s "$NET.0/24" -o "$ext" -j MASQUERADE 2>/dev/null || true
@@ -67,11 +74,12 @@ cmd=${1:-}; shift || true
 case "$cmd" in
   version) echo "$VERSION" ;;
   init)
-    mkdir -p "$DIR/peers"
+    mkdir -p "$DIR/peers" "$RUN"
     [ -f "$DIR/server.key" ] || wg genkey > "$DIR/server.key"
-    if [ -n "${1:-}" ]; then [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || die "porta non valida"; echo "$1" > "$PORT_FILE"; fi
+    if [ -n "${1:-}" ]; then [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -le 65535 ] || die "porta UDP non valida"; echo "$1" > "$DIR/udp_port"; fi
+    if [ -n "${2:-}" ]; then [[ "$2" =~ ^[0-9]+$ ]] && [ "$2" -le 65535 ] || die "porta TCP non valida"; echo "$2" > "$DIR/tcp_port"; fi
     write_conf
-    echo "Server pronto. Chiave pubblica: $(wg pubkey < "$DIR/server.key")  porta UDP: $(port)"
+    echo "Server pronto. Chiave pubblica: $(wg pubkey < "$DIR/server.key")  UDP: $(udp_port)  TCP(relay): $(tcp_port)"
     ;;
   add-peer)
     name=${1:-}; pub=${2:-}
@@ -88,28 +96,31 @@ case "$cmd" in
       done
       [ -n "$ip" ] || die "troppi client registrati"
     fi
-    # la stessa chiave non può appartenere a due nomi
     for f in "$DIR"/peers/*; do
       if [ -f "$f" ] && [ "$(basename "$f")" != "$name" ] && grep -q "^$pub " "$f"; then rm -f "$f"; fi
     done
     echo "$pub $ip" > "$DIR/peers/$name"
     write_conf
-    echo "$(wg pubkey < "$DIR/server.key") $(port) $ip"
+    echo "$(wg pubkey < "$DIR/server.key") $(udp_port) $(tcp_port) $ip"
     ;;
   up)
     name=${1:-}; valid_name "$name" && [ -f "$DIR/peers/$name" ] || die "client sconosciuto: esegui 'netshare setup'"
     exec 9>"$DIR/.lock"; flock 9
-    mkdir -p "$RUN"; touch "$RUN/$name"
-    if ! is_up; then out=$(wg-quick up "$IFACE" 2>&1 9>&-) || { echo "$out" >&2; rm -f "$RUN/$name"; exit 1; }; fi
+    mkdir -p "$RUN/active"; touch "$RUN/active/$name"
+    if ! is_up; then out=$(wg-quick up "$IFACE" 2>&1 9>&-) || { echo "$out" >&2; rm -f "$RUN/active/$name"; exit 1; }; fi
     echo "on"
     ;;
   down)
     name=${1:-}; valid_name "$name" || die "nome non valido"
     exec 9>"$DIR/.lock"; flock 9
-    rm -f "$RUN/$name"
-    if [ -z "$(ls -A "$RUN" 2>/dev/null)" ] && is_up; then wg-quick down "$IFACE" >/dev/null 2>&1 9>&- || true; echo "off"; else echo "in uso"; fi
+    rm -f "$RUN/active/$name"
+    if [ -z "$(ls -A "$RUN/active" 2>/dev/null)" ] && is_up; then wg-quick down "$IFACE" >/dev/null 2>&1 9>&- || true; echo "off"; else echo "in uso"; fi
     ;;
-  status) is_up && { echo on; wg show "$IFACE"; } || echo off ;;
+  status) is_up && { echo on; wg show "$IFACE" 2>/dev/null; } || echo off ;;
+  _relay)  # avvia il relay staccato da SSH (fd rediretti, altrimenti la sessione SSH resta appesa)
+    setsid "$RELAY" server "0.0.0.0:$(tcp_port)" "127.0.0.1:$(udp_port)" </dev/null >/dev/null 2>&1 &
+    echo $! > "$RUN/relay.pid"
+    ;;
   _fw) fw "${1:-}" ;;
-  *) die "uso: init [porta] | add-peer NOME CHIAVE | up NOME | down NOME | status | version" ;;
+  *) die "uso: init [UDP] [TCP] | add-peer NOME CHIAVE | up NOME | down NOME | status | version" ;;
 esac

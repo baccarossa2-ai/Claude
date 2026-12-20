@@ -7,6 +7,7 @@ Solo Linux, si installa con `curl`.
 1. Apri netshare → **Condividi un'applicazione**.
 2. Scegli: **app desktop**, **app web** (un sito, aperto come finestra-app) o **altro** (un comando).
 3. Il server si accende (WireGuard). Sul tuo PC viene creata una rete privata la cui **unica uscita** è il tunnel verso il server, e l'app parte lì dentro: **tutto** il suo traffico esce dal server. Vale per TCP **e UDP**: chiamate, giochi, QUIC, DNS. Se il tunnel cade, l'app resta senza rete: nessuna fuga sulla tua connessione.
+   - WireGuard viaggia su UDP. Se la tua rete **blocca l'UDP in uscita** (container, reti aziendali), netshare se ne accorge da solo e incapsula il tunnel dentro **TCP** (porta 443): l'UDP resta sul loopback, verso il server esce solo TCP.
 4. Il server resta acceso finché l'app è aperta. Puoi staccarlo prima con **Interrompi condivisione** (o Ctrl+C). Più app condivise insieme usano lo stesso server.
 5. Quando chiudi l'ultima app condivisa, **dopo 15 secondi** la condivisione si interrompe e il server si spegne.
 
@@ -45,7 +46,14 @@ Il tunnel si accende e si spegne sempre da solo. Se vuoi che si accenda e si spe
 
 ## Porte da aprire sul server
 - **TCP 22** (SSH): serve a netshare per accendere e spegnere il server.
-- **UDP 51820** (WireGuard): il tunnel vero e proprio. Su Oracle Cloud vanno aperte nella *Security List* della VCN.
+- **TCP 443** (tunnel su TCP): il trasporto usato quando l'UDP è bloccato. **Basta questa** se vuoi che funzioni ovunque.
+- **UDP 51820** (WireGuard diretto): opzionale, dà meno latenza dove l'UDP in uscita è permesso.
+
+Su Oracle Cloud si aprono nella *Security List* della VCN.
+
+## Scelta del trasporto
+- `auto` (predefinito): al primo collegamento prova l'UDP diretto; se non passa, usa il tunnel su TCP. Il risultato viene ricordato.
+- Per forzarlo, in `~/.config/netshare/config.json`: `"transport": "tcp"` (sempre TCP) oppure `"transport": "udp"` (solo diretto).
 
 ## Requisiti
 - Linux con kernel ≥ 5.6 (WireGuard integrato). Sui kernel più vecchi o nei container l'installer usa `wireguard-go`.

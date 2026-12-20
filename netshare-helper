@@ -3,11 +3,17 @@
 # Crea una "rete privata" (network namespace) la cui UNICA uscita è il tunnel WireGuard
 # verso il server: tutto il traffico dell'app, TCP e UDP, passa dal server. Se il tunnel
 # cade, l'app resta senza rete (nessuna fuga sulla connessione locale).
-#   genkey                               crea la chiave del PC (una volta) e stampa la pubblica
-#   configure CHIAVE_SRV HOST PORTA IP   salva i dati del server
-#   up | check | down [--force] | exists
-#   exec [--env NOME=VALORE]... -- comando...   avvia un comando nella rete del server
-#                                                COME l'utente che ha chiamato sudo (mai root)
+#
+# Due trasporti:
+#   udp  -> WireGuard parla direttamente in UDP col server (più veloce)
+#   tcp  -> l'UDP di WireGuard resta sul loopback e un relay lo porta in TCP al server
+#           (per gli ambienti dove l'UDP in uscita è bloccato)
+#
+#   genkey                                     crea la chiave del PC e stampa la pubblica
+#   configure CHIAVE_SRV HOST UDP TCP IP       salva i dati del server
+#   up udp|tcp | check | down [--force] | exists
+#   exec [--env NOME=VALORE]... -- comando...  avvia un comando nella rete del server,
+#                                               COME l'utente che ha chiamato sudo (mai root)
 set -euo pipefail
 umask 077
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -17,6 +23,9 @@ IF=nsw0
 DIR=/etc/netshare
 KEY=$DIR/wg.key
 PEER=$DIR/peer.conf
+RELAY=/usr/local/lib/netshare/netshare-relay
+RELAY_PID=/run/netshare/relay.pid
+LOCAL_UDP=51820          # porta di loopback dove punta WireGuard in modalità tcp
 SERVER_IP=10.66.0.1
 
 die() { echo "netshare-helper: $*" >&2; exit 1; }
@@ -27,21 +36,28 @@ ns_exists() { [ -e "/run/netns/$NS" ]; }
 
 load_peer() {
   [ -f "$PEER" ] || die "server non configurato: esegui 'netshare setup'"
-  SRV_PUB=""; SRV_HOST=""; SRV_PORT=""; CLIENT_IP=""
+  SRV_PUB=""; SRV_HOST=""; UDP_PORT=""; TCP_PORT=""; CLIENT_IP=""
   while IFS= read -r line; do   # parsing esplicito: il file non viene mai eseguito
-    k=${line%%=*}; v=${line#*=}  # (read con IFS='=' toglierebbe il "=" finale delle chiavi)
+    k=${line%%=*}; v=${line#*=}
     case "$k" in
-      SRV_PUB) SRV_PUB=$v ;; SRV_HOST) SRV_HOST=$v ;;
-      SRV_PORT) SRV_PORT=$v ;; CLIENT_IP) CLIENT_IP=$v ;;
+      SRV_PUB) SRV_PUB=$v ;; SRV_HOST) SRV_HOST=$v ;; UDP_PORT) UDP_PORT=$v ;;
+      TCP_PORT) TCP_PORT=$v ;; CLIENT_IP) CLIENT_IP=$v ;;
     esac
   done < "$PEER"
-  valid_key "$SRV_PUB" && [ -n "$SRV_HOST" ] && [ -n "$SRV_PORT" ] && [ -n "$CLIENT_IP" ] || die "configurazione rovinata: rifai 'netshare setup'"
+  valid_key "$SRV_PUB" && [ -n "$SRV_HOST" ] && [ -n "$UDP_PORT" ] && [ -n "$TCP_PORT" ] && [ -n "$CLIENT_IP" ] \
+    || die "configurazione rovinata: rifai 'netshare setup'"
+}
+
+stop_relay() {
+  [ -f "$RELAY_PID" ] && kill "$(cat "$RELAY_PID")" 2>/dev/null || true
+  rm -f "$RELAY_PID"
 }
 
 down() {
   ip -n "$NS" link del "$IF" 2>/dev/null || true
   ip netns del "$NS" 2>/dev/null || true
   pkill -f "^wireguard-go $IF\$" 2>/dev/null || true
+  stop_relay
   rm -rf "/etc/netns/$NS"
 }
 
@@ -53,30 +69,44 @@ case "$cmd" in
     wg pubkey < "$KEY"
     ;;
   configure)
-    pub=${1:-}; host=${2:-}; port=${3:-}; ip=${4:-}
+    pub=${1:-}; host=${2:-}; udp=${3:-}; tcp=${4:-}; ip=${5:-}
     valid_key "$pub" || die "chiave del server non valida"
     [[ "$host" =~ ^[A-Za-z0-9.:-]{1,253}$ ]] || die "host non valido"
-    [[ "$port" =~ ^[0-9]{1,5}$ ]] && [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || die "porta non valida"
+    [[ "$udp" =~ ^[0-9]{1,5}$ ]] && [ "$udp" -ge 1 ] && [ "$udp" -le 65535 ] || die "porta UDP non valida"
+    [[ "$tcp" =~ ^[0-9]{1,5}$ ]] && [ "$tcp" -ge 1 ] && [ "$tcp" -le 65535 ] || die "porta TCP non valida"
     [[ "$ip" =~ ^10\.66\.0\.([2-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$ ]] || die "IP non valido"
     mkdir -p "$DIR"
-    printf 'SRV_PUB=%s\nSRV_HOST=%s\nSRV_PORT=%s\nCLIENT_IP=%s\n' "$pub" "$host" "$port" "$ip" > "$PEER"
+    printf 'SRV_PUB=%s\nSRV_HOST=%s\nUDP_PORT=%s\nTCP_PORT=%s\nCLIENT_IP=%s\n' "$pub" "$host" "$udp" "$tcp" "$ip" > "$PEER"
     echo ok
     ;;
   exists) ns_exists ;;
   up)
+    transport=${1:-udp}
+    [ "$transport" = udp ] || [ "$transport" = tcp ] || die "trasporto non valido (udp|tcp)"
     ns_exists && exit 0
     load_peer
     [ -s "$KEY" ] || die "chiave mancante: esegui 'netshare setup'"
     trap 'down' ERR
+    mkdir -p /run/netshare
+    if [ "$transport" = tcp ]; then
+      command -v python3 >/dev/null || die "python3 mancante per il trasporto TCP"
+      # il relay gira nella rete NORMALE: inoltra il loopback UDP al server via TCP
+      setsid python3 "$RELAY" client "127.0.0.1:$LOCAL_UDP" "$SRV_HOST:$TCP_PORT" </dev/null >/dev/null 2>&1 &
+      echo $! > "$RELAY_PID"
+      endpoint="127.0.0.1:$LOCAL_UDP"
+      sleep 0.5
+    else
+      host=$SRV_HOST; [[ "$host" == *:* ]] && host="[$host]"   # IPv6
+      endpoint="$host:$UDP_PORT"
+    fi
     ip netns add "$NS"
     # L'interfaccia nasce nella rete normale (così i pacchetti cifrati escono dalla tua
-    # connessione) e poi viene spostata dentro la rete privata dell'app.
+    # connessione, o dal relay) e poi viene spostata dentro la rete privata dell'app.
     if ! ip link add "$IF" type wireguard 2>/dev/null; then
       command -v wireguard-go >/dev/null || die "il kernel non ha WireGuard: installa 'wireguard-go'"
       WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1 wireguard-go "$IF" >/dev/null 2>&1
     fi
-    host=$SRV_HOST; [[ "$host" == *:* ]] && host="[$host]"   # IPv6
-    wg set "$IF" private-key "$KEY" peer "$SRV_PUB" endpoint "$host:$SRV_PORT" \
+    wg set "$IF" private-key "$KEY" peer "$SRV_PUB" endpoint "$endpoint" \
        allowed-ips 0.0.0.0/0 persistent-keepalive 25
     ip link set "$IF" netns "$NS"
     ip -n "$NS" link set lo up
@@ -85,7 +115,6 @@ case "$cmd" in
     ip -n "$NS" route add default dev "$IF"
     mkdir -p "/etc/netns/$NS"
     printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > "/etc/netns/$NS/resolv.conf"
-    # niente systemd-resolved/mDNS della rete locale: i nomi si risolvono nel tunnel
     sed -E 's/^hosts:.*/hosts: files dns/' /etc/nsswitch.conf > "/etc/netns/$NS/nsswitch.conf"
     chmod 644 "/etc/netns/$NS/resolv.conf" "/etc/netns/$NS/nsswitch.conf"
     chmod 755 "/etc/netns/$NS"
@@ -102,7 +131,7 @@ case "$cmd" in
     exit 1
     ;;
   down)
-    ns_exists || exit 0
+    ns_exists || { stop_relay; exit 0; }
     if [ "${1:-}" != "--force" ] && [ -n "$(ip netns pids "$NS" 2>/dev/null)" ]; then
       echo "in uso"; exit 3   # altre app condivise sono ancora aperte
     fi
@@ -122,8 +151,7 @@ case "$cmd" in
     if [ "$uid" -eq 0 ]; then
       exec ip netns exec "$NS" env -i "${envs[@]}" "$@"
     fi
-    # i privilegi vengono tolti PRIMA di applicare l'ambiente dell'utente e lanciare l'app
     exec ip netns exec "$NS" setpriv --reuid="$uid" --regid="$gid" --init-groups -- env -i "${envs[@]}" "$@"
     ;;
-  *) die "uso: genkey | configure ... | up | check | down [--force] | exists | exec ..." ;;
+  *) die "uso: genkey | configure ... | up udp|tcp | check | down [--force] | exists | exec ..." ;;
 esac

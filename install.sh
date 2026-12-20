@@ -8,11 +8,12 @@
 set -euo pipefail
 
 BASE_URL="${NETSHARE_BASE_URL:-https://raw.githubusercontent.com/baccarossa2-ai/claude/netshare}"
-MODE="client"; WG_PORT=51820
+MODE="client"; WG_PORT=51820; TCP_PORT=443
 for a in "$@"; do
   case "$a" in
     --server) MODE="server" ;;
     --port=*) WG_PORT="${a#--port=}" ;;
+    --tcp=*)  TCP_PORT="${a#--tcp=}" ;;
   esac
 done
 
@@ -69,15 +70,17 @@ wg_kernel_or_go() {
 
 if [ "$MODE" = "server" ]; then
   say "Configuro questa macchina come SERVER netshare…"
-  pkgs "openssh-server wireguard-tools iptables iproute2 curl sudo" \
-       "openssh-server wireguard-tools iptables iproute curl sudo" \
-       "openssh wireguard-tools iptables iproute2 curl sudo" \
-       "openssh wireguard-tools iptables iproute2 curl sudo" \
-       "openssh wireguard-tools iptables iproute2 curl sudo" || warn "installa a mano: openssh-server wireguard-tools iptables"
+  pkgs "openssh-server wireguard-tools iptables iproute2 curl sudo python3" \
+       "openssh-server wireguard-tools iptables iproute curl sudo python3" \
+       "openssh wireguard-tools iptables iproute2 curl sudo python" \
+       "openssh wireguard-tools iptables iproute2 curl sudo python3" \
+       "openssh wireguard-tools iptables iproute2 curl sudo python3" || warn "installa a mano: openssh-server wireguard-tools iptables python3"
   command -v wg >/dev/null || die "wireguard-tools non installato."
+  command -v python3 >/dev/null || die "python3 non installato."
   wg_kernel_or_go
+  fetch netshare-relay  /usr/local/sbin/netshare-relay
   fetch netshare-server /usr/local/sbin/netshare-server
-  $SUDO /usr/local/sbin/netshare-server init "$WG_PORT"
+  $SUDO /usr/local/sbin/netshare-server init "$WG_PORT" "$TCP_PORT"
   sudoers /usr/local/sbin/netshare-server netshare-server
   if command -v systemctl >/dev/null 2>&1; then
     $SUDO systemctl enable --now ssh 2>/dev/null || $SUDO systemctl enable --now sshd 2>/dev/null || warn "avvia il servizio SSH a mano."
@@ -85,7 +88,7 @@ if [ "$MODE" = "server" ]; then
   IP="$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || echo 'IP-del-server')"
   say "Server pronto (WireGuard resta spento finché non condividi un'app)."
   echo "    Sul tuo PC esegui 'netshare setup' con:  indirizzo $IP   utente $ME   porta SSH 22"
-  echo "    Nel firewall del provider cloud apri: TCP 22 e UDP $WG_PORT"
+  echo "    Nel firewall del provider cloud apri: TCP 22 (SSH), TCP $TCP_PORT (tunnel), UDP $WG_PORT (opzionale, per il collegamento diretto)"
   exit 0
 fi
 
@@ -99,6 +102,7 @@ pkgs "python3 openssh-client curl wireguard-tools iproute2 util-linux sudo zenit
 for c in python3 ssh wg ip setpriv; do command -v "$c" >/dev/null || die "manca '$c': installalo e riprova."; done
 wg_kernel_or_go
 
+fetch netshare-relay  /usr/local/lib/netshare/netshare-relay
 fetch netshare-helper /usr/local/lib/netshare/netshare-helper
 sudoers /usr/local/lib/netshare/netshare-helper netshare
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"

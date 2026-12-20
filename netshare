@@ -51,6 +51,7 @@ DEFAULT_CONFIG = {
     "port": 22,          # porta SSH (serve solo per accendere/spegnere il server)
     "key": DEFAULT_KEY,  # chiave privata SSH
     "peer_name": "",     # nome di questo PC sul server
+    "transport": "auto", # auto | udp (diretto) | tcp (relay, per reti che bloccano l'UDP)
     "on_start": "",      # comando opzionale per ACCENDERE la macchina server (API cloud, wake-on-lan...)
     "on_stop": "",       # comando opzionale per SPEGNERE la macchina server
     "start_timeout": 180,
@@ -256,21 +257,23 @@ def cmd_setup(ui):
         return 1
     code, out = remote(cfg, "add-peer", cfg["peer_name"], pub)
     parts = out.split()
-    if code != 0 or len(parts) != 3:
+    if code != 0 or len(parts) != 4:
         ui.error(f"Registrazione sul server fallita: {out}")
         return 1
-    srv_pub, wg_port, client_ip = parts
-    code, out = helper("configure", srv_pub, cfg["host"], wg_port, client_ip)
+    srv_pub, udp_port, tcp_port, client_ip = parts
+    code, out = helper("configure", srv_pub, cfg["host"], udp_port, tcp_port, client_ip)
     if code != 0:
         ui.error(f"Configurazione locale fallita: {out}")
         return 1
+    cfg["transport"] = "auto"   # verrà rilevato al primo collegamento
 
     if ui.confirm("Vuoi impostare comandi per accendere/spegnere anche la MACCHINA server?\n"
                   "(facoltativo: serve solo se la macchina resta spenta quando non la usi)"):
         cfg["on_start"] = ui.ask("Comando di accensione (vuoto = nessuno)", cfg["on_start"]) or ""
         cfg["on_stop"] = ui.ask("Comando di spegnimento (vuoto = nessuno)", cfg["on_stop"]) or ""
     save_config(cfg)
-    ui.info(f"Configurazione salvata. Ricorda: sul server deve essere aperta la porta UDP {wg_port}.")
+    ui.info(f"Configurazione salvata. Sul server devono essere aperte: TCP 22 (SSH), "
+            f"TCP {tcp_port} (tunnel) e, se vuoi il collegamento UDP diretto, UDP {udp_port}.")
     return cmd_test(ui)
 
 
@@ -303,10 +306,23 @@ class Tunnel:
     def __init__(self, cfg, ui):
         self.cfg, self.ui = cfg, ui
         self.joined = False   # True se questa istanza ha un "posto" sul server
+        self.transport = None
 
     @staticmethod
     def active():
         return os.path.exists(NETNS_PATH)
+
+    def _bring_up(self, mode):
+        """Prova un trasporto (udp|tcp). Ritorna True se il server risponde nel tunnel."""
+        code, out = helper("up", mode)
+        if code != 0:
+            self.ui.notify(f"Trasporto {mode}: {out}")
+            helper("down", "--force")
+            return False
+        if helper("check", timeout=30)[0] != 0:
+            helper("down", "--force")
+            return False
+        return True
 
     def start(self):
         """Da chiamare dentro Lock(). Se un'altra app è già condivisa, si aggancia a quella."""
@@ -326,14 +342,30 @@ class Tunnel:
         if code != 0:
             raise RuntimeError(f"Il server non si è acceso: {out}")
         self.joined = True
-        if fresh:
-            code, out = helper("up")
-            if code != 0:
-                raise RuntimeError(f"Impossibile creare la rete privata: {out}")
-            if helper("check", timeout=30)[0] != 0:
-                raise RuntimeError("Il server non risponde nel tunnel.\n"
-                                   "Controlla che la porta UDP del server (default 51820) sia aperta "
-                                   "nel firewall del provider cloud.")
+        if not fresh:
+            return
+        want = self.cfg.get("transport", "auto")
+        modes = [want] if want in ("udp", "tcp") else ["udp", "tcp"]
+        for mode in modes:
+            if want in ("udp", "tcp"):
+                self.ui.notify(f"Collegamento al server ({mode})…")
+            elif mode == "tcp":
+                self.ui.notify("UDP bloccato: passo al tunnel su TCP…")
+            if self._bring_up(mode):
+                self.transport = mode
+                if self.cfg.get("transport") != mode:   # ricorda il trasporto che funziona
+                    try:
+                        c = load_config(); c["transport"] = mode; save_config(c)
+                    except OSError:
+                        pass
+                return
+        raise RuntimeError(
+            "Il server non risponde nel tunnel.\n"
+            f"Controlla che sul server siano aperte TCP {self._tcp_hint()} "
+            "(e UDP se usi il collegamento diretto) nel firewall del provider.")
+
+    def _tcp_hint(self):
+        return "443"
 
     def run_inside(self, argv, capture=True, timeout=20):
         env_args = []
@@ -380,8 +412,10 @@ def cmd_test(ui):
             tun.start()
         ip = tun.public_ip()
         udp = tun.udp_ok()
-        ui.info(f"Server OK.\nIP pubblico delle app condivise: {ip or 'non rilevato'}\n"
-                f"Traffico UDP: {'OK' if udp else 'NON funziona'}")
+        modo = {"udp": "UDP diretto", "tcp": "tunnel su TCP"}.get(tun.transport, tun.transport)
+        ui.info(f"Server OK (trasporto: {modo}).\n"
+                f"IP pubblico delle app condivise: {ip or 'non rilevato'}\n"
+                f"Traffico UDP dentro il tunnel: {'OK' if udp else 'NON funziona'}")
         return 0 if udp else 1
     except RuntimeError as e:
         ui.error(str(e))

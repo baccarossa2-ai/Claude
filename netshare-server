@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# netshare-server: lato SERVER di netshare (WireGuard, porta UDP). Va eseguito come root.
+#   init                 crea chiavi e configurazione (una volta, lo fa l'installer)
+#   add-peer NOME CHIAVE registra un PC client, stampa "CHIAVE_SERVER PORTA IP_CLIENT"
+#   up NOME              accende il server (se è spento) per quel client
+#   down NOME            il client ha finito; spegne il server se non lo usa nessun altro
+#   status | version
+set -euo pipefail
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+VERSION=2.0.0
+IFACE=netshare
+DIR=/etc/netshare-server
+CONF=/etc/wireguard/$IFACE.conf
+RUN=/run/netshare-server/active
+NET=10.66.0
+PORT_FILE=$DIR/port
+
+die() { echo "netshare-server: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || die "va eseguito come root"
+
+valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]]; }
+valid_key()  { [[ "$1" =~ ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw480]=$ ]]; }
+port() { cat "$PORT_FILE" 2>/dev/null || echo 51820; }
+is_up() { ip link show "$IFACE" >/dev/null 2>&1; }
+
+write_conf() {
+  mkdir -p /etc/wireguard "$DIR/peers"
+  {
+    echo "[Interface]"
+    echo "Address = $NET.1/24"
+    echo "ListenPort = $(port)"
+    echo "PrivateKey = $(cat "$DIR/server.key")"
+    echo "MTU = 1420"
+    echo "PostUp = /usr/local/sbin/netshare-server _fw add"
+    echo "PostDown = /usr/local/sbin/netshare-server _fw del"
+    for f in "$DIR"/peers/*; do
+      [ -f "$f" ] || continue
+      read -r pub ip < "$f"
+      printf '\n# %s\n[Peer]\nPublicKey = %s\nAllowedIPs = %s/32\n' "$(basename "$f")" "$pub" "$ip"
+    done
+  } > "$CONF.tmp"
+  mv "$CONF.tmp" "$CONF"
+  if is_up; then wg syncconf "$IFACE" <(wg-quick strip "$IFACE"); fi
+}
+
+fw() {  # regole di rete: inoltro + NAT verso Internet + porta UDP aperta
+  local op=$1 ext
+  ext=$(ip -4 route show default | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
+  [ -n "$ext" ] || die "nessuna interfaccia di uscita trovata"
+  if [ "$op" = add ]; then
+    sysctl -q -w net.ipv4.ip_forward=1
+    iptables -I INPUT -p udp --dport "$(port)" -j ACCEPT
+    iptables -I FORWARD -i "$IFACE" -j ACCEPT
+    iptables -I FORWARD -o "$IFACE" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+    iptables -t nat -A POSTROUTING -s "$NET.0/24" -o "$ext" -j MASQUERADE
+  else
+    iptables -D INPUT -p udp --dport "$(port)" -j ACCEPT 2>/dev/null || true
+    iptables -D FORWARD -i "$IFACE" -j ACCEPT 2>/dev/null || true
+    iptables -D FORWARD -o "$IFACE" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT 2>/dev/null || true
+    iptables -t nat -D POSTROUTING -s "$NET.0/24" -o "$ext" -j MASQUERADE 2>/dev/null || true
+  fi
+}
+
+cmd=${1:-}; shift || true
+case "$cmd" in
+  version) echo "$VERSION" ;;
+  init)
+    mkdir -p "$DIR/peers"
+    [ -f "$DIR/server.key" ] || wg genkey > "$DIR/server.key"
+    if [ -n "${1:-}" ]; then [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ] || die "porta non valida"; echo "$1" > "$PORT_FILE"; fi
+    write_conf
+    echo "Server pronto. Chiave pubblica: $(wg pubkey < "$DIR/server.key")  porta UDP: $(port)"
+    ;;
+  add-peer)
+    name=${1:-}; pub=${2:-}
+    valid_name "$name" || die "nome non valido"
+    valid_key "$pub" || die "chiave non valida"
+    [ -f "$DIR/server.key" ] || die "server non inizializzato (esegui: netshare-server init)"
+    exec 9>"$DIR/.lock"; flock 9
+    if [ -f "$DIR/peers/$name" ]; then
+      read -r _ ip < "$DIR/peers/$name"
+    else
+      ip=""
+      for n in $(seq 2 254); do
+        grep -qs " $NET.$n\$" "$DIR"/peers/* || { ip="$NET.$n"; break; }
+      done
+      [ -n "$ip" ] || die "troppi client registrati"
+    fi
+    # la stessa chiave non può appartenere a due nomi
+    for f in "$DIR"/peers/*; do
+      if [ -f "$f" ] && [ "$(basename "$f")" != "$name" ] && grep -q "^$pub " "$f"; then rm -f "$f"; fi
+    done
+    echo "$pub $ip" > "$DIR/peers/$name"
+    write_conf
+    echo "$(wg pubkey < "$DIR/server.key") $(port) $ip"
+    ;;
+  up)
+    name=${1:-}; valid_name "$name" && [ -f "$DIR/peers/$name" ] || die "client sconosciuto: esegui 'netshare setup'"
+    exec 9>"$DIR/.lock"; flock 9
+    mkdir -p "$RUN"; touch "$RUN/$name"
+    if ! is_up; then out=$(wg-quick up "$IFACE" 2>&1 9>&-) || { echo "$out" >&2; rm -f "$RUN/$name"; exit 1; }; fi
+    echo "on"
+    ;;
+  down)
+    name=${1:-}; valid_name "$name" || die "nome non valido"
+    exec 9>"$DIR/.lock"; flock 9
+    rm -f "$RUN/$name"
+    if [ -z "$(ls -A "$RUN" 2>/dev/null)" ] && is_up; then wg-quick down "$IFACE" >/dev/null 2>&1 9>&- || true; echo "off"; else echo "in uso"; fi
+    ;;
+  status) is_up && { echo on; wg show "$IFACE"; } || echo off ;;
+  _fw) fw "${1:-}" ;;
+  *) die "uso: init [porta] | add-peer NOME CHIAVE | up NOME | down NOME | status | version" ;;
+esac

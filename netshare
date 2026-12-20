@@ -1,0 +1,740 @@
+#!/usr/bin/env python3
+"""netshare - fa usare a una singola applicazione la rete e la connessione di un server.
+
+Come funziona:
+  1. scegli un'app (desktop, web o un comando qualsiasi);
+  2. netshare accende il server WireGuard (ed eventualmente la macchina, con un hook) e crea
+     una "rete privata" sul tuo PC la cui unica uscita è il tunnel verso il server;
+  3. l'app parte dentro quella rete: TUTTO il suo traffico, TCP e UDP (chiamate, giochi,
+     DNS, QUIC...), esce dal server;
+  4. quando chiudi l'app, dopo 15 secondi la condivisione si interrompe e il server si spegne.
+
+Solo Linux. Dipendenze: python3, ssh, curl, wireguard-tools, iproute2, sudo
+(+ helper installati da install.sh).
+"""
+
+import fcntl
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+VERSION = "2.0.0"
+GRACE_SECONDS = 15
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "netshare")
+CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
+CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "netshare")
+RUNTIME_DIR = os.environ.get("XDG_RUNTIME_DIR") or CACHE_DIR
+DEFAULT_KEY = os.path.expanduser("~/.ssh/netshare_ed25519")
+HELPER = os.environ.get("NETSHARE_HELPER", "/usr/local/lib/netshare/netshare-helper")
+REMOTE_HELPER = "/usr/local/sbin/netshare-server"
+NETNS_PATH = "/run/netns/netshare"
+INSTALL_SERVER_HINT = ("Sul server esegui:\n  curl -fsSL "
+                       "https://raw.githubusercontent.com/baccarossa2-ai/claude/netshare/install.sh | bash -s -- --server")
+
+CHROMIUM_FAMILY = {
+    "chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
+    "google-chrome-beta", "brave", "brave-browser", "microsoft-edge",
+    "microsoft-edge-stable", "vivaldi", "vivaldi-stable", "opera", "thorium-browser",
+}
+FIREFOX_FAMILY = {"firefox", "firefox-esr", "librewolf", "waterfox", "floorp", "zen-browser"}
+
+DEFAULT_CONFIG = {
+    "host": "",          # indirizzo del server (IP o nome)
+    "user": "",          # utente SSH sul server
+    "port": 22,          # porta SSH (serve solo per accendere/spegnere il server)
+    "key": DEFAULT_KEY,  # chiave privata SSH
+    "peer_name": "",     # nome di questo PC sul server
+    "on_start": "",      # comando opzionale per ACCENDERE la macchina server (API cloud, wake-on-lan...)
+    "on_stop": "",       # comando opzionale per SPEGNERE la macchina server
+    "start_timeout": 180,
+}
+
+
+# --------------------------------------------------------------------------- UI
+
+class UI:
+    """Interfaccia grafica con zenity se disponibile, altrimenti terminale."""
+
+    def __init__(self, force_cli=False):
+        has_display = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        self.gui = (not force_cli) and has_display and shutil.which("zenity") is not None
+
+    def _z(self, *args):
+        r = subprocess.run(["zenity", "--title=netshare", *args], capture_output=True, text=True)
+        return r.returncode, r.stdout.strip()
+
+    def info(self, msg):
+        if self.gui:
+            self._z("--info", "--no-wrap", f"--text={msg}")
+        else:
+            print(msg)
+
+    def error(self, msg):
+        if self.gui:
+            self._z("--error", "--no-wrap", f"--text={msg}")
+        print(f"ERRORE: {msg}", file=sys.stderr)
+
+    def notify(self, msg):
+        print(msg)
+        if self.gui and shutil.which("notify-send"):
+            subprocess.run(["notify-send", "netshare", msg], capture_output=True)
+
+    def ask(self, question, default=""):
+        if self.gui:
+            code, out = self._z("--entry", f"--text={question}", f"--entry-text={default}")
+            return out if code == 0 else None
+        try:
+            suffix = f" [{default}]" if default else ""
+            ans = input(f"{question}{suffix}: ").strip()
+        except EOFError:
+            return None
+        return ans or default
+
+    def confirm(self, question):
+        if self.gui:
+            code, _ = self._z("--question", "--no-wrap", f"--text={question}")
+            return code == 0
+        try:
+            return input(f"{question} [s/N]: ").strip().lower() in ("s", "si", "sì", "y", "yes")
+        except EOFError:
+            return False
+
+    def choose(self, title, options):
+        """Ritorna l'indice dell'opzione scelta o None."""
+        if not options:
+            return None
+        if self.gui:
+            args = ["--list", f"--text={title}", "--column=#", "--column=Scelta",
+                    "--hide-column=1", "--print-column=1", "--height=480", "--width=460"]
+            for i, label in enumerate(options):
+                args += [str(i), label]
+            code, out = self._z(*args)
+            if code != 0 or not out:
+                return None
+            return int(out.split("|")[0])
+        print(f"\n{title}")
+        for i, label in enumerate(options, 1):
+            print(f"  {i}) {label}")
+        while True:
+            try:
+                ans = input("Numero (invio per annullare): ").strip()
+            except EOFError:
+                return None
+            if not ans:
+                return None
+            if ans.isdigit() and 1 <= int(ans) <= len(options):
+                return int(ans) - 1
+            print("Scelta non valida.")
+
+
+# ----------------------------------------------------------------------- config
+
+def load_config():
+    cfg = dict(DEFAULT_CONFIG)
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE) as f:
+                cfg.update(json.load(f))
+        except (OSError, json.JSONDecodeError) as e:
+            raise SystemExit(f"Configurazione illeggibile ({CONFIG_FILE}): {e}")
+    return cfg
+
+
+def save_config(cfg):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    tmp = CONFIG_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cfg, f, indent=2)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CONFIG_FILE)
+
+
+def default_peer_name():
+    raw = f"{os.environ.get('USER', 'user')}-{socket.gethostname()}".lower()
+    name = re.sub(r"[^a-z0-9-]+", "-", raw).strip("-")[:32]
+    return name if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", name or "") else "pc"
+
+
+def target(cfg):
+    return f"{cfg['user']}@{cfg['host']}" if cfg.get("user") else cfg["host"]
+
+
+def ssh_base(cfg):
+    cmd = ["ssh", "-p", str(int(cfg["port"])), "-o", "ConnectTimeout=10",
+           "-o", "StrictHostKeyChecking=accept-new"]
+    key = os.path.expanduser(cfg.get("key") or "")
+    if key and os.path.exists(key):
+        cmd += ["-i", key, "-o", "IdentitiesOnly=yes"]
+    return cmd
+
+
+def remote(cfg, *args, timeout=60):
+    """Esegue netshare-server sul server via SSH. Ritorna (codice, output)."""
+    inner = shlex.join([REMOTE_HELPER, *args])
+    script = f'if [ "$(id -u)" = 0 ]; then {inner}; else sudo -n {inner}; fi'
+    try:
+        r = subprocess.run(ssh_base(cfg) + ["-o", "BatchMode=yes", target(cfg), script],
+                           capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "timeout della connessione SSH"
+    return r.returncode, (r.stdout.strip() or r.stderr.strip())
+
+
+def helper_cmd(*args):
+    base = [HELPER] if os.geteuid() == 0 else ["sudo", "-n", HELPER]
+    return base + list(args)
+
+
+def helper(*args, timeout=60):
+    try:
+        r = subprocess.run(helper_cmd(*args), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "timeout"
+    return r.returncode, (r.stdout.strip() or r.stderr.strip())
+
+
+def write_askpass():
+    path = os.path.join(CONFIG_DIR, "askpass.sh")
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    with open(path, "w") as f:
+        f.write('#!/bin/sh\nexec zenity --password --title="netshare: $1"\n')
+    os.chmod(path, 0o700)
+    return path
+
+
+def cmd_setup(ui):
+    if not os.path.exists(HELPER):
+        ui.error("Componenti di sistema mancanti: reinstalla netshare con install.sh.")
+        return 1
+    cfg = load_config()
+    host = ui.ask("Indirizzo del server (IP o nome host)", cfg["host"])
+    if not host:
+        return 1
+    user = ui.ask("Utente SSH sul server", cfg["user"] or os.environ.get("USER", ""))
+    if user is None:
+        return 1
+    port = ui.ask("Porta SSH", str(cfg["port"]))
+    if port is None or not port.isdigit() or not 1 <= int(port) <= 65535:
+        ui.error("Porta non valida.")
+        return 1
+    cfg.update(host=host.strip(), user=user.strip(), port=int(port))
+    cfg["peer_name"] = cfg.get("peer_name") or default_peer_name()
+
+    key = os.path.expanduser(cfg.get("key") or DEFAULT_KEY)
+    cfg["key"] = key
+    if not os.path.exists(key):
+        os.makedirs(os.path.dirname(key), mode=0o700, exist_ok=True)
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "netshare", "-f", key], check=True)
+    save_config(cfg)
+
+    code, _ = remote(cfg, "version")
+    if code != 0 and ui.confirm("Copio la chiave SSH sul server? (ti verrà chiesta UNA volta la password del server)"):
+        env = dict(os.environ)
+        if ui.gui and not sys.stdin.isatty():
+            env.update(SSH_ASKPASS=write_askpass(), SSH_ASKPASS_REQUIRE="force")
+        r = subprocess.run(["ssh-copy-id", "-i", key + ".pub", "-p", str(cfg["port"]),
+                            "-o", "StrictHostKeyChecking=accept-new", target(cfg)], env=env)
+        if r.returncode != 0:
+            ui.error("Copia della chiave non riuscita. Controlla indirizzo, utente e password.")
+            return 1
+        code, _ = remote(cfg, "version")
+    if code != 0:
+        ui.error("Il server non ha netshare installato (o sudo chiede la password).\n" + INSTALL_SERVER_HINT)
+        return 1
+
+    # Registrazione WireGuard: chiave del PC -> server, risposta: chiave server, porta, IP.
+    code, pub = helper("genkey")
+    if code != 0:
+        ui.error(f"Impossibile creare la chiave WireGuard: {pub}")
+        return 1
+    code, out = remote(cfg, "add-peer", cfg["peer_name"], pub)
+    parts = out.split()
+    if code != 0 or len(parts) != 3:
+        ui.error(f"Registrazione sul server fallita: {out}")
+        return 1
+    srv_pub, wg_port, client_ip = parts
+    code, out = helper("configure", srv_pub, cfg["host"], wg_port, client_ip)
+    if code != 0:
+        ui.error(f"Configurazione locale fallita: {out}")
+        return 1
+
+    if ui.confirm("Vuoi impostare comandi per accendere/spegnere anche la MACCHINA server?\n"
+                  "(facoltativo: serve solo se la macchina resta spenta quando non la usi)"):
+        cfg["on_start"] = ui.ask("Comando di accensione (vuoto = nessuno)", cfg["on_start"]) or ""
+        cfg["on_stop"] = ui.ask("Comando di spegnimento (vuoto = nessuno)", cfg["on_stop"]) or ""
+    save_config(cfg)
+    ui.info(f"Configurazione salvata. Ricorda: sul server deve essere aperta la porta UDP {wg_port}.")
+    return cmd_test(ui)
+
+
+# ------------------------------------------------------------------------ server
+
+def run_hook(cmd, what):
+    if not cmd:
+        return True
+    print(f"Eseguo comando di {what}: {cmd}")
+    return subprocess.run(cmd, shell=True).returncode == 0
+
+
+class Lock:
+    """Serializza accensione/spegnimento tra più condivisioni aperte insieme."""
+
+    def __enter__(self):
+        os.makedirs(RUNTIME_DIR, exist_ok=True)
+        self.f = open(os.path.join(RUNTIME_DIR, "netshare.lock"), "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.f, fcntl.LOCK_UN)
+        self.f.close()
+
+
+class Tunnel:
+    """Il server di una condivisione: WireGuard sul server + rete privata sul PC."""
+
+    def __init__(self, cfg, ui):
+        self.cfg, self.ui = cfg, ui
+        self.joined = False   # True se questa istanza ha un "posto" sul server
+
+    @staticmethod
+    def active():
+        return os.path.exists(NETNS_PATH)
+
+    def start(self):
+        """Da chiamare dentro Lock(). Se un'altra app è già condivisa, si aggancia a quella."""
+        if not self.cfg.get("host") or not self.cfg.get("peer_name"):
+            raise RuntimeError("Server non configurato: esegui prima 'netshare setup'.")
+        fresh = not self.active()
+        if fresh and self.cfg.get("on_start"):
+            self.ui.notify("Accendo la macchina server…")
+            if not run_hook(self.cfg["on_start"], "accensione"):
+                raise RuntimeError("Il comando di accensione del server è fallito.")
+            deadline = time.time() + int(self.cfg.get("start_timeout", 180))
+            while remote(self.cfg, "version", timeout=20)[0] != 0:
+                if time.time() > deadline:
+                    raise RuntimeError("La macchina server non è diventata raggiungibile in tempo.")
+                time.sleep(5)
+        code, out = remote(self.cfg, "up", self.cfg["peer_name"])
+        if code != 0:
+            raise RuntimeError(f"Il server non si è acceso: {out}")
+        self.joined = True
+        if fresh:
+            code, out = helper("up")
+            if code != 0:
+                raise RuntimeError(f"Impossibile creare la rete privata: {out}")
+            if helper("check", timeout=30)[0] != 0:
+                raise RuntimeError("Il server non risponde nel tunnel.\n"
+                                   "Controlla che la porta UDP del server (default 51820) sia aperta "
+                                   "nel firewall del provider cloud.")
+
+    def run_inside(self, argv, capture=True, timeout=20):
+        env_args = []
+        for k, v in os.environ.items():
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) and not k.startswith("SUDO_") and "\0" not in v:
+                env_args += ["--env", f"{k}={v}"]
+        cmd = helper_cmd("exec", *env_args, "--", *argv)
+        if not capture:
+            return cmd
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            return r.returncode, r.stdout.strip()
+        except subprocess.TimeoutExpired:
+            return 124, ""
+
+    def public_ip(self):
+        code, out = self.run_inside(["curl", "-s", "--max-time", "10", "https://api.ipify.org"])
+        return out if code == 0 and re.fullmatch(r"[0-9a-fA-F.:]{3,45}", out) else None
+
+    def udp_ok(self):
+        """Una risoluzione DNS è una richiesta UDP verso 1.1.1.1 attraverso il tunnel."""
+        code, out = self.run_inside(["getent", "ahostsv4", "example.com"])
+        return code == 0 and bool(out)
+
+    def stop(self):
+        """Spegne tutto solo se nessun'altra app condivisa è ancora aperta."""
+        with Lock():
+            code, _ = helper("down")
+            if code == 3:        # altre app condivise ancora aperte: il server resta acceso
+                return False
+            if self.joined:
+                remote(self.cfg, "down", self.cfg["peer_name"])
+                self.joined = False
+            if self.cfg.get("on_stop"):
+                run_hook(self.cfg["on_stop"], "spegnimento")
+            return True
+
+
+def cmd_test(ui):
+    cfg = load_config()
+    tun = Tunnel(cfg, ui)
+    try:
+        with Lock():
+            tun.start()
+        ip = tun.public_ip()
+        udp = tun.udp_ok()
+        ui.info(f"Server OK.\nIP pubblico delle app condivise: {ip or 'non rilevato'}\n"
+                f"Traffico UDP: {'OK' if udp else 'NON funziona'}")
+        return 0 if udp else 1
+    except RuntimeError as e:
+        ui.error(str(e))
+        return 1
+    finally:
+        tun.stop()
+
+
+# -------------------------------------------------------------------------- apps
+
+FIELD_CODES = re.compile(r"%[fFuUdDnNickvm]")
+
+
+def desktop_apps():
+    dirs = [os.path.expanduser("~/.local/share/applications")]
+    data_dirs = os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")
+    dirs += [os.path.join(d, "applications") for d in data_dirs]
+    dirs += ["/var/lib/flatpak/exports/share/applications",
+             os.path.expanduser("~/.local/share/flatpak/exports/share/applications"),
+             "/var/lib/snapd/desktop/applications"]
+    apps, seen = [], set()
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".desktop") or fn in seen or fn == "netshare.desktop":
+                continue
+            entry = parse_desktop(os.path.join(d, fn))
+            seen.add(fn)
+            if entry:
+                apps.append(entry)
+    apps.sort(key=lambda a: a["name"].lower())
+    return apps
+
+
+def parse_desktop(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    in_main, data = False, {}
+    for line in lines:
+        line = line.strip()
+        if line.startswith("["):
+            in_main = line == "[Desktop Entry]"
+            continue
+        if in_main and "=" in line:
+            k, v = line.split("=", 1)
+            data.setdefault(k.strip(), v.strip())
+    if data.get("Type") != "Application" or not data.get("Exec"):
+        return None
+    if data.get("NoDisplay", "").lower() == "true" or data.get("Hidden", "").lower() == "true":
+        return None
+    try:
+        argv = [a for a in shlex.split(FIELD_CODES.sub("", data["Exec"].replace("%%", "%"))) if a]
+    except ValueError:
+        return None
+    if not argv:
+        return None
+    return {"name": data.get("Name", os.path.basename(path)), "argv": argv}
+
+
+def find_browser():
+    for b in ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
+              "brave-browser", "microsoft-edge", "vivaldi", "firefox", "firefox-esr", "librewolf"]:
+        if shutil.which(b):
+            return b
+    return None
+
+
+def safe_name(s):
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", s)[:60] or "app"
+
+
+def browser_kind(argv):
+    exe = os.path.basename(argv[0])
+    if exe == "env":
+        rest = [a for a in argv[1:] if "=" not in a]
+        exe = os.path.basename(rest[0]) if rest else exe
+    if exe in CHROMIUM_FAMILY:
+        return "chromium"
+    if exe in FIREFOX_FAMILY:
+        return "firefox"
+    return None
+
+
+def build_app_argv(kind, value, label):
+    """I browser ricevono un profilo dedicato: altrimenti passerebbero la richiesta alla
+    finestra già aperta FUORI dalla rete del server."""
+    profile = os.path.join(CACHE_DIR, "profiles", safe_name(label))
+    if kind == "web":
+        browser = find_browser()
+        if not browser:
+            raise RuntimeError("Nessun browser trovato (installa Chromium o Firefox).")
+        value = [browser] + ([f"--app={value}"] if browser_kind([browser]) == "chromium"
+                             else ["--new-window", value])
+    argv = list(value)
+    bk = browser_kind(argv)
+    if bk == "chromium":
+        argv[1:1] = [f"--user-data-dir={profile}", "--no-first-run"]
+    elif bk == "firefox":
+        os.makedirs(profile, exist_ok=True)
+        argv[1:1] = ["--no-remote", "--profile", profile]
+    return argv
+
+
+# --------------------------------------------------------------- process tracker
+
+def proc_table():
+    """{pid: (ppid, sid)} letto da /proc (leggibile anche per processi di root)."""
+    table = {}
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            with open(f"/proc/{d}/stat") as f:
+                fields = f.read().rsplit(")", 1)[1].split()
+        except (OSError, IndexError):
+            continue
+        if fields[0] != "Z":
+            table[int(d)] = (int(fields[1]), int(fields[3]))
+    return table
+
+
+class AppProcess:
+    """Lancia l'app e capisce quando è stata chiusa davvero, compresi i processi figli."""
+
+    def __init__(self, cmd):
+        self.proc = subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL)
+        self.sid = self.proc.pid
+        self.tracked = {self.proc.pid}
+
+    def running(self):
+        self.proc.poll()
+        table = proc_table()
+        changed = True
+        while changed:
+            changed = False
+            for pid, (ppid, sid) in table.items():
+                if pid not in self.tracked and (ppid in self.tracked or sid == self.sid):
+                    self.tracked.add(pid)
+                    changed = True
+        self.tracked = {p for p in self.tracked if p in table}
+        return bool(self.tracked)
+
+    def terminate(self):
+        for pid in list(self.tracked):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+
+
+# ------------------------------------------------------------------------- share
+
+class StopDialog:
+    def __init__(self, ui, text):
+        self.proc = None
+        if ui.gui:
+            self.proc = subprocess.Popen(
+                ["zenity", "--info", "--title=netshare", "--no-wrap", f"--text={text}",
+                 "--ok-label=Interrompi condivisione"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def clicked(self):
+        return self.proc is not None and self.proc.poll() is not None
+
+    def close(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+
+def share(ui, kind, value, label):
+    cfg = load_config()
+    tun = Tunnel(cfg, ui)
+    app = dialog = None
+    stop_requested = False
+
+    def on_signal(signum, frame):
+        nonlocal stop_requested
+        stop_requested = True
+
+    old_int = signal.signal(signal.SIGINT, on_signal)
+    old_term = signal.signal(signal.SIGTERM, on_signal)
+    try:
+        argv = build_app_argv(kind, value, label)
+        ui.notify(f"Accendo il server per «{label}»…")
+        with Lock():
+            tun.start()
+            app = AppProcess(tun.run_inside(argv, capture=False))
+            time.sleep(1)   # l'app è dentro la rete privata prima di liberare il lock
+        ip = tun.public_ip()
+        msg = (f"Condivisione ATTIVA per «{label}».\n"
+               f"L'app usa la rete del server, TCP e UDP (IP pubblico: {ip or 'non rilevato'}).\n"
+               f"Chiudi l'app per terminare: il server si spegne {GRACE_SECONDS}s dopo.")
+        ui.notify(msg if not ui.gui else f"Condivisione attiva per «{label}» (IP {ip or '?'})")
+        if not ui.gui:
+            print("Premi Ctrl+C per interrompere subito la condivisione.")
+        dialog = StopDialog(ui, msg)
+
+        while not stop_requested:
+            time.sleep(1)
+            if dialog.clicked():
+                stop_requested = True
+                break
+            if not tun.active():
+                ui.error("La rete del server è stata chiusa.")
+                break
+            if not app.running():
+                ui.notify(f"«{label}» chiusa. La condivisione termina tra {GRACE_SECONDS} secondi…")
+                for _ in range(GRACE_SECONDS):
+                    if stop_requested:
+                        break
+                    time.sleep(1)
+                break
+
+        if stop_requested and app.running():
+            app.terminate()   # staccata la condivisione: l'app resterebbe senza rete
+            for _ in range(10):
+                if not app.running():
+                    break
+                time.sleep(0.5)
+        return 0
+    except RuntimeError as e:
+        ui.error(str(e))
+        return 1
+    finally:
+        if dialog:
+            dialog.close()
+        if tun.stop():
+            ui.notify("Condivisione interrotta, server spento.")
+        else:
+            ui.notify("Condivisione di questa app interrotta (il server resta acceso per le altre app condivise).")
+        signal.signal(signal.SIGINT, old_int)
+        signal.signal(signal.SIGTERM, old_term)
+
+
+def normalize_url(u):
+    u = u.strip()
+    if not u:
+        return None
+    if not re.match(r"^https?://", u, re.I):
+        u = "https://" + u
+    return u if re.match(r"^https?://[^\s/$.?#][^\s]*$", u, re.I) else None
+
+
+def interactive_share(ui):
+    k = ui.choose("Cosa vuoi condividere?",
+                  ["Applicazione desktop", "Applicazione web (sito)", "Altro (comando)"])
+    if k is None:
+        return 1
+    if k == 0:
+        apps = desktop_apps()
+        if not apps:
+            ui.error("Nessuna applicazione desktop trovata.")
+            return 1
+        i = ui.choose("Scegli l'applicazione", [a["name"] for a in apps])
+        if i is None:
+            return 1
+        return share(ui, "desktop", apps[i]["argv"], apps[i]["name"])
+    if k == 1:
+        url = normalize_url(ui.ask("Indirizzo dell'app web (es. web.whatsapp.com)") or "")
+        if not url:
+            ui.error("Indirizzo non valido.")
+            return 1
+        return share(ui, "web", url, url)
+    cmd = ui.ask("Comando da avviare (es. 'thunderbird' o 'python3 mio_script.py')")
+    if not cmd:
+        return 1
+    try:
+        argv = shlex.split(cmd)
+    except ValueError:
+        ui.error("Comando non valido (virgolette non chiuse?).")
+        return 1
+    if not argv or not shutil.which(argv[0]):
+        ui.error(f"Programma non trovato: {argv[0] if argv else cmd}")
+        return 1
+    return share(ui, "cmd", argv, argv[0])
+
+
+def main_menu(ui):
+    if not load_config().get("peer_name"):
+        ui.info("Benvenuto in netshare!\nPrima configuriamo il server di cui userai la rete.")
+        if cmd_setup(ui) != 0:
+            return 1
+    while True:
+        c = ui.choose("netshare – vuoi condividere un'applicazione?",
+                      ["Condividi un'applicazione", "Configura server", "Prova connessione", "Esci"])
+        if c is None or c == 3:
+            return 0
+        if c == 0:
+            return interactive_share(ui)
+        if c == 1:
+            cmd_setup(ui)
+        if c == 2:
+            cmd_test(ui)
+
+
+USAGE = f"""netshare {VERSION} - fai usare a un'app la rete di un server (TCP e UDP)
+
+Uso:
+  netshare                      menu (grafico se c'è zenity, altrimenti terminale)
+  netshare setup                configura il server
+  netshare test                 prova connessione, IP pubblico e UDP
+  netshare app NOME_O_COMANDO   condividi un'app desktop (per nome) o un comando
+  netshare web URL              condividi un'app web
+  netshare --cli ...            forza la modalità terminale
+"""
+
+
+def main(argv):
+    if not sys.platform.startswith("linux"):
+        print("netshare funziona solo su Linux.", file=sys.stderr)
+        return 1
+    force_cli = "--cli" in argv
+    args = [a for a in argv if a != "--cli"]
+    ui = UI(force_cli)
+    if not args:
+        return main_menu(ui)
+    cmd, rest = args[0], args[1:]
+    if cmd in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0
+    if cmd in ("-v", "--version"):
+        print(VERSION)
+        return 0
+    if cmd == "setup":
+        return cmd_setup(ui)
+    if cmd == "test":
+        return cmd_test(ui)
+    if cmd == "web" and rest:
+        url = normalize_url(rest[0])
+        if not url:
+            ui.error("Indirizzo non valido.")
+            return 1
+        return share(ui, "web", url, url)
+    if cmd == "app" and rest:
+        name = " ".join(rest)
+        match = [a for a in desktop_apps() if a["name"].lower() == name.lower()]
+        if match:
+            return share(ui, "desktop", match[0]["argv"], match[0]["name"])
+        try:
+            argv2 = shlex.split(name)
+        except ValueError:
+            argv2 = []
+        if not argv2 or not shutil.which(argv2[0]):
+            ui.error(f"App o programma non trovato: {name}")
+            return 1
+        return share(ui, "cmd", argv2, argv2[0])
+    print(USAGE, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

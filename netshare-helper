@@ -25,7 +25,7 @@ KEY=$DIR/wg.key
 PEER=$DIR/peer.conf
 RELAY=/usr/local/lib/netshare/netshare-relay
 RELAY_PID=/run/netshare/relay.pid
-LOCAL_UDP=51820          # porta di loopback dove punta WireGuard in modalità tcp
+LOCAL_UDP=51821          # porta di loopback dove punta WireGuard in modalità tcp (≠ porta WG)
 SERVER_IP=10.66.0.1
 
 die() { echo "netshare-helper: $*" >&2; exit 1; }
@@ -81,7 +81,7 @@ case "$cmd" in
     ;;
   exists) ns_exists ;;
   up)
-    transport=${1:-udp}
+    transport=${1:-udp}; proxy=${2:-}
     [ "$transport" = udp ] || [ "$transport" = tcp ] || die "trasporto non valido (udp|tcp)"
     ns_exists && exit 0
     load_peer
@@ -90,9 +90,12 @@ case "$cmd" in
     mkdir -p /run/netshare
     if [ "$transport" = tcp ]; then
       command -v python3 >/dev/null || die "python3 mancante per il trasporto TCP"
-      # il relay gira nella rete NORMALE: inoltra il loopback UDP al server via TCP
-      setsid python3 "$RELAY" client "127.0.0.1:$LOCAL_UDP" "$SRV_HOST:$TCP_PORT" </dev/null >/dev/null 2>&1 &
-      echo $! > "$RELAY_PID"
+      # Il relay gira nella rete NORMALE e inoltra il loopback UDP al server via TCP.
+      # sudo toglie https_proxy: lo riceviamo e lo reimpostiamo. setsid lo stacca dall'helper;
+      # il PID salvato è quello del relay (sh fa exec in python, stesso PID).
+      https_proxy="$proxy" setsid sh -c 'echo $$ > "$1"; shift; exec python3 "$@"' \
+        _ "$RELAY_PID" "$RELAY" client "127.0.0.1:$LOCAL_UDP" "$SRV_HOST:$TCP_PORT" \
+        </dev/null >/dev/null 2>&1 &
       endpoint="127.0.0.1:$LOCAL_UDP"
       sleep 0.5
     else

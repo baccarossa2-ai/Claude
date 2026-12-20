@@ -312,9 +312,16 @@ class Tunnel:
     def active():
         return os.path.exists(NETNS_PATH)
 
+    @staticmethod
+    def http_proxy():
+        for v in ("https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+            if os.environ.get(v):
+                return os.environ[v]
+        return ""
+
     def _bring_up(self, mode):
         """Prova un trasporto (udp|tcp). Ritorna True se il server risponde nel tunnel."""
-        code, out = helper("up", mode)
+        code, out = helper("up", mode, self.http_proxy() if mode == "tcp" else "")
         if code != 0:
             self.ui.notify(f"Trasporto {mode}: {out}")
             helper("down", "--force")
@@ -345,9 +352,14 @@ class Tunnel:
         if not fresh:
             return
         want = self.cfg.get("transport", "auto")
-        modes = [want] if want in ("udp", "tcp") else ["udp", "tcp"]
+        if want in ("udp", "tcp"):
+            modes = [want]
+        elif self.http_proxy():
+            modes = ["tcp"]   # dietro un proxy HTTP l'UDP diretto non può funzionare
+        else:
+            modes = ["udp", "tcp"]
         for mode in modes:
-            if want in ("udp", "tcp"):
+            if len(modes) == 1:
                 self.ui.notify(f"Collegamento al server ({mode})…")
             elif mode == "tcp":
                 self.ui.notify("UDP bloccato: passo al tunnel su TCP…")
@@ -368,9 +380,14 @@ class Tunnel:
         return "443"
 
     def run_inside(self, argv, capture=True, timeout=20):
+        # dentro il tunnel l'app esce direttamente dal server: niente proxy aziendale
+        skip = {"https_proxy", "http_proxy", "all_proxy", "no_proxy",
+                "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY"}
         env_args = []
         for k, v in os.environ.items():
-            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) and not k.startswith("SUDO_") and "\0" not in v:
+            if k in skip or k.startswith("SUDO_"):
+                continue
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) and "\0" not in v:
                 env_args += ["--env", f"{k}={v}"]
         cmd = helper_cmd("exec", *env_args, "--", *argv)
         if not capture:

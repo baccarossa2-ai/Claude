@@ -10,12 +10,84 @@ in UDP solo sul loopback, mentre verso il server esce solo TCP.
 Framing sul TCP: ogni datagramma è preceduto da 2 byte big-endian con la sua lunghezza.
 Il contenuto è già cifrato da WireGuard: il relay non aggiunge né toglie sicurezza.
 """
+import base64
+import os
 import socket
 import struct
 import sys
 import threading
+from urllib.parse import unquote, urlsplit
 
 BUF = 65535
+
+
+def parse_proxy(url):
+    """'http://[utente:password@]host:porta' -> (host, porta, intestazione_auth|None)."""
+    if "://" not in url:
+        url = "http://" + url
+    u = urlsplit(url)
+    if not u.hostname:
+        raise ValueError(f"proxy non valido: {url}")
+    auth = None
+    if u.username:
+        raw = f"{unquote(u.username)}:{unquote(u.password or '')}".encode()
+        auth = base64.b64encode(raw).decode()
+    return u.hostname, u.port or 8080, auth
+
+
+def no_proxy_match(host):
+    patterns = (os.environ.get("no_proxy") or os.environ.get("NO_PROXY") or "").split(",")
+    host = host.lower().strip("[]")
+    for p in patterns:
+        p = p.strip().lower().lstrip(".")
+        if p and (host == p or host.endswith("." + p) or p == "*"):
+            return True
+    return False
+
+
+def proxy_from_env():
+    for v in ("https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+        if os.environ.get(v):
+            return os.environ[v]
+    return None
+
+
+def read_http_headers(sock):
+    """Legge fino a \\r\\n\\r\\n, un byte alla volta (così non consuma i dati del tunnel)."""
+    data = bytearray()
+    while b"\r\n\r\n" not in data:
+        b = sock.recv(1)
+        if not b:
+            break
+        data += b
+        if len(data) > 65536:
+            break
+    return bytes(data)
+
+
+def open_tunnel(server, proxy, timeout=15):
+    """Apre un socket TCP verso `server` (host, porta). Con un proxy HTTP, usa CONNECT."""
+    host, port = server
+    if proxy and not no_proxy_match(host):
+        phost, pport, auth = parse_proxy(proxy)
+        s = socket.create_connection((phost, pport), timeout=timeout)
+        hostport = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+        req = f"CONNECT {hostport} HTTP/1.1\r\nHost: {hostport}\r\nProxy-Connection: keep-alive\r\n"
+        if auth:
+            req += f"Proxy-Authorization: Basic {auth}\r\n"
+        req += "\r\n"
+        s.sendall(req.encode())
+        head = read_http_headers(s)
+        first = head.split(b"\r\n", 1)[0].decode("latin-1", "replace")
+        parts = first.split(None, 2)          # es. "HTTP/1.1 200 Connection Established"
+        if len(parts) < 2 or parts[1] != "200":
+            s.close()
+            raise OSError(f"il proxy ha rifiutato CONNECT (risposta: {first or 'nessuna'})")
+    else:
+        s = socket.create_connection(server, timeout=timeout)
+    s.settimeout(None)
+    s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    return s
 
 
 def recvall(sock, n):
@@ -105,9 +177,10 @@ class Client:
     """Ascolta in UDP sul loopback (dove punta WireGuard) e inoltra tutto in TCP al server,
     riaprendo la connessione TCP se cade."""
 
-    def __init__(self, listen, server):
+    def __init__(self, listen, server, proxy=None):
         lhost, lport = parse_hostport(listen, "di ascolto")
         self.server = parse_hostport(server, "del server")
+        self.proxy = proxy or proxy_from_env()
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.udp.bind((lhost, lport))
@@ -119,9 +192,7 @@ class Client:
         with self.lock:
             if self.tcp is not None:
                 return self.tcp
-            s = socket.create_connection(self.server, timeout=10)
-            s.settimeout(None)
-            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s = open_tunnel(self.server, self.proxy)
             self.tcp = s
             threading.Thread(target=self._reader, args=(s,), daemon=True).start()
             return s

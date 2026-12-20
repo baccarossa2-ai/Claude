@@ -118,8 +118,10 @@ case "$cmd" in
     ;;
   status) is_up && { echo on; wg show "$IFACE" 2>/dev/null; } || echo off ;;
   _relay)  # avvia il relay staccato da SSH (fd rediretti, altrimenti la sessione SSH resta appesa)
-    setsid "$RELAY" server "0.0.0.0:$(tcp_port)" "127.0.0.1:$(udp_port)" </dev/null >/dev/null 2>&1 &
-    echo $! > "$RUN/relay.pid"
+           # il PID salvato è quello del relay: sh fa exec in python, stesso PID
+    setsid sh -c 'echo $$ > "$1"; shift; exec "$@"' \
+      _ "$RUN/relay.pid" "$RELAY" server "0.0.0.0:$(tcp_port)" "127.0.0.1:$(udp_port)" \
+      </dev/null >/dev/null 2>&1 &
     ;;
   _fw) fw "${1:-}" ;;
   *) die "uso: init [UDP] [TCP] | add-peer NOME CHIAVE | up NOME | down NOME | status | version" ;;

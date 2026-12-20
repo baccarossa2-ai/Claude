@@ -51,6 +51,13 @@ Il tunnel si accende e si spegne sempre da solo. Se vuoi che si accenda e si spe
 
 Su Oracle Cloud si aprono nella *Security List* della VCN.
 
+## Dietro un proxy HTTP aziendale
+Se esci solo tramite un proxy HTTP, netshare legge la variabile d'ambiente `https_proxy`
+(formato `http://[utente:password@]host:porta`, con `no_proxy` rispettato) e apre il tunnel
+con il metodo **CONNECT** verso la porta TCP del server. In pratica dall'ambiente esce **solo**
+la connessione al proxy, e dentro quel tunnel viaggia tutto il resto. Se la variabile non c'è,
+la connessione resta diretta. Quando c'è un proxy, l'UDP diretto viene saltato automaticamente.
+
 ## Scelta del trasporto
 - `auto` (predefinito): al primo collegamento prova l'UDP diretto; se non passa, usa il tunnel su TCP. Il risultato viene ricordato.
 - Per forzarlo, in `~/.config/netshare/config.json`: `"transport": "tcp"` (sempre TCP) oppure `"transport": "udp"` (solo diretto).
